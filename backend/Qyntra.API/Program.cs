@@ -108,10 +108,18 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
-    var db = services.GetRequiredService<QyntraDbContext>();
-    var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-    var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
-    await DatabaseSeeder.SeedAsync(db, userManager, roleManager);
+    var logger = services.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var db = services.GetRequiredService<QyntraDbContext>();
+        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
+        await DatabaseSeeder.SeedAsync(db, userManager, roleManager);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Database migration/seeding failed on startup. Check ConnectionStrings:DefaultConnection.");
+    }
 }
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
