@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Qyntra.API/Qyntra.API.csproj" />
+  <Project Path="Qyntra.Application/Qyntra.Application.csproj" />
+  <Project Path="Qyntra.Domain/Qyntra.Domain.csproj" />
+  <Project Path="Qyntra.Infrastructure/Qyntra.Infrastructure.csproj" />
+</Solution>

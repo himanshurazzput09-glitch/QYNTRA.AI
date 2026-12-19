@@ -1,0 +1,6 @@
+@Qyntra.API_HostAddress = http://localhost:5152
+
+GET {{Qyntra.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
