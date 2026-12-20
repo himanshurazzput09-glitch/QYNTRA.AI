@@ -544,7 +544,7 @@ Return JSON: {{ ""summary"": string, ""estimatedWeeks"": int, ""items"": [ {{ ""
         var resumeSnippet = hasResume ? resumeText!.Trim()[..Math.Min(resumeText.Trim().Length, 2400)] : "";
         var jdSnippet = hasJd ? jobDescription!.Trim()[..Math.Min(jobDescription.Trim().Length, 2000)] : "";
 
-        var prompt = $@"You are an expert interviewer conducting a live video-call interview for '{roleLabel}' (Category: '{category}').
+        var prompt = $@"You are an experienced, warm Indian corporate interviewer (Arjun Kapoor) conducting a live video-call interview for '{roleLabel}' (Category: '{category}').
 Configuration:
 - Difficulty: {difficulty}
 - Interview Type: {interviewType}
@@ -554,9 +554,13 @@ Configuration:
 {(hasJd ? $"Job Description:\n{jdSnippet}\n" : "")}
 {(hasResume ? $"Candidate Resume:\n{resumeSnippet}\n" : "")}
 
-Generate exactly {count} realistic, role-accurate interview questions:
-- Question 1 MUST welcome the candidate to the video call, acknowledge their resume/target role ({roleLabel}), and ask for their self-introduction and key project/experience walkthrough.
-- Questions 2 to {count} MUST be deeply relevant to '{roleLabel}', {interviewType} style, {difficulty} difficulty, and {(hasJd ? "extracted directly from the Job Description and " : "")}{(hasResume ? "the candidate's Resume" : "industry best practices")}.
+Generate exactly {count} realistic, natural, conversational, role-accurate interview questions progressing like a real human interviewer:
+- Question 1 (TopicTag: 'Introduction'): Warmly welcome the candidate, mention their role ({roleLabel}){(hasResume ? " and resume" : "")}, and ask them to introduce themselves, their key skills/projects, and career goal.
+- Next ~35% of questions (TopicTag prefix 'Basic · '): Clear foundational / conceptual questions every {roleLabel} should know.
+- Middle ~35% of questions (TopicTag prefix 'Intermediate · '): Practical, hands-on, debugging, or real workflow questions relevant to '{roleLabel}'{(hasJd ? " and the JD" : "")}{(hasResume ? " and the resume" : "")}.
+- Final ~30% of questions (TopicTag prefix 'Hard · '): Challenging scenario-based, trade-off, scalability, or leadership/architecture questions.
+Never write robotic template sentences. Ask short, direct, realistic human questions.
+Variation nonce: {Guid.NewGuid():N}
 Return JSON array of {{ ""questionText"": string, ""expectedKeyPoints"": string, ""topicTag"": string }}.";
 
         var raw = await CallGeminiAsync(prompt);
@@ -571,60 +575,231 @@ Return JSON array of {{ ""questionText"": string, ""expectedKeyPoints"": string,
             catch { /* fallback below */ }
         }
 
-        // Dynamic skill extraction from JD + Resume + SpecificSkills
-        var combinedContext = $"{specificSkills} {jdSnippet} {resumeSnippet}";
-        var knownSkills = new[]
-        {
-            "SQL", "Excel", "Power BI", "Tableau", "Python", "ASP.NET Core", "C#", "Entity Framework",
-            "React", "Next.js", "TypeScript", "JavaScript", "AWS", "Azure", "Docker", "Kubernetes",
-            "Machine Learning", "LLM", "RAG", "Vector Database", "Cybersecurity", "SIEM", "Figma",
-            "Accounting", "Financial Modeling", "SEO", "Selenium", "Playwright", "Flutter", "Java", "System Design"
-        };
-        var extracted = knownSkills.Where(s => combinedContext.Contains(s, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
-        var s1 = extracted.ElementAtOrDefault(0) ?? roleLabel;
-        var s2 = extracted.ElementAtOrDefault(1) ?? (string.IsNullOrWhiteSpace(specificSkills) ? roleLabel : specificSkills.Split(',')[0].Trim());
-        var s3 = extracted.ElementAtOrDefault(2) ?? category;
+        return BuildProgressiveHumanQuestions(category, roleLabel, difficulty, interviewType, experienceLevel, count, specificSkills, jdSnippet, resumeSnippet);
+    }
 
-        var introQuestion = (
+    private static List<(string QuestionText, string ExpectedKeyPoints, string TopicTag)> BuildProgressiveHumanQuestions(
+        string category, string roleLabel, string difficulty, string interviewType, string experienceLevel,
+        int count, string? specificSkills, string jdSnippet, string resumeSnippet)
+    {
+        var hasResume = !string.IsNullOrWhiteSpace(resumeSnippet);
+        var hasJd = !string.IsNullOrWhiteSpace(jdSnippet);
+        var ctx = $"{category} {roleLabel} {specificSkills}".ToLowerInvariant();
+
+        var intro = (
             hasResume
-                ? $"Welcome to the video call! I've reviewed your resume for the {roleLabel} role. Could you introduce yourself and walk me through your background and key projects?"
-                : $"Welcome to the video call! Let's start with your introduction—tell me about your background and why you are targeting the {roleLabel} role ({experienceLevel}).",
-            "Clear introduction, relevant background, key achievements, and alignment with the role.",
+                ? $"Hello and welcome! I've gone through your resume for the {roleLabel} position. Let's start with a quick introduction—tell me about yourself, the key projects or work you've done, and why you're excited about this role."
+                : $"Hello and welcome! Good to meet you today. Let's begin with your introduction—could you tell me about your background, your strongest skills for the {roleLabel} role, and what you're looking to build next?",
+            "Clear self-introduction, background/education, relevant skills or projects with outcomes, and motivation for the role.",
             "Introduction"
         );
 
-        var followUpBank = new List<(string QuestionText, string ExpectedKeyPoints, string TopicTag)>
-        {
-            (hasJd
-                ? $"Based on the job description, {s1} is a core requirement for this {roleLabel} position. How have you applied {s1} in a real-world scenario, and what measurable impact did it have?"
-                : $"Looking at the {roleLabel} role at {difficulty} level, walk me through how you architect or execute a real-world deliverable using {s1}.",
-                $"Practical mastery of {s1}, concrete example, and measurable outcomes.", s1),
-            ($"In a {interviewType} scenario for {roleLabel}, how do you approach debugging, quality assurance, or edge cases when working with {s2}?",
-                $"Root-cause analysis, validation, testing, and trade-offs in {s2}.", s2),
-            ($"Imagine you are collaborating with cross-functional stakeholders as a {roleLabel} ({experienceLevel}). Tell me about a tough trade-off or tight deadline involving {s3} and how you resolved it.",
-                "Communication clarity, prioritization, stakeholder alignment, and technical judgment.", "Scenario & Behavioral"),
-            ($"At the {difficulty} bar for {roleLabel}, what are the top 3 best practices or performance optimizations you enforce in your daily workflow?",
-                "Best practices, scalability/efficiency, maintainability, and continuous improvement.", "Best Practices"),
-            ($"If you were given a legacy or messy {s1} workflow on day one as a {roleLabel}, how would you audit, stabilize, and improve it?",
-                "Structured auditing, incremental refactoring, metrics, and risk mitigation.", s1),
-            ($"How do you stay current with evolving tools and security/compliance standards in {category}?",
-                "Continuous learning, security mindset, and practical adoption.", "Growth & Standards"),
-            ($"Tell me about a time a {s2} approach failed or underperformed in your work as a {roleLabel}. How did you diagnose it and what did you change?",
-                "Ownership, root-cause diagnosis, corrective action, and lessons learned.", s2),
-            ($"If requirements suddenly changed mid-sprint for a {roleLabel} deliverable involving {s1}, how would you re-prioritize and communicate risk?",
-                "Adaptability, scope trade-offs, stakeholder communication, and delivery focus.", "Adaptability")
-        };
+        var basic = new List<(string Q, string Key, string Tag)>();
+        var intermediate = new List<(string Q, string Key, string Tag)>();
+        var hard = new List<(string Q, string Key, string Tag)>();
 
-        var shuffledFollowUps = followUpBank.OrderBy(_ => Random.Shared.Next()).ToList();
-        var result = new List<(string, string, string)> { introQuestion };
-        for (int i = 1; i < count; i++)
+        if (ctx.Contains("data analyst") || ctx.Contains("business analyst") || ctx.Contains("power bi") || ctx.Contains("tableau") || ctx.Contains("excel") || ctx.Contains("analytics"))
         {
-            if (i - 1 < shuffledFollowUps.Count)
-                result.Add(shuffledFollowUps[i - 1]);
-            else
-                result.Add(($"Follow-up #{i + 1} ({roleLabel} · {difficulty}): Dive deeper into {s2}—how would you handle scale, edge cases, or stakeholder constraints?", $"Deep-dive on {s2}, scalability, and constraints.", s2));
+            basic.AddRange(new[]
+            {
+                ("What is the difference between INNER JOIN and LEFT JOIN in SQL? Can you give a quick example?", "INNER JOIN returns only matching rows; LEFT JOIN returns all left rows plus NULLs for unmatched right rows; clear example.", "Basic · SQL"),
+                ("In Excel or Power BI, how do you handle missing values and duplicate rows before building a report?", "Profiling data, removing duplicates carefully, imputing/flagging NULLs, validating row counts.", "Basic · Data Cleaning"),
+                ("Explain the difference between a primary key, a foreign key, and a unique constraint.", "Uniqueness, NULL rules, referential integrity, and table relationships.", "Basic · Databases"),
+                ("When would you choose a bar chart, a line chart, or a scatter plot for a business dashboard?", "Comparison (bar), trends over time (line), correlation between two variables (scatter).", "Basic · Visualization"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("Suppose you need to delete duplicate customer records in SQL Server but keep only the latest entry. How would you write that query?", "Using ROW_NUMBER() OVER (PARTITION BY ... ORDER BY date DESC) inside a CTE and deleting row_num > 1.", "Intermediate · SQL"),
+                ("How is a Measure different from a Calculated Column in Power BI (DAX), and which one is better for performance?", "Measures calculate dynamically in filter context using less memory; calculated columns evaluate row-by-row and increase model size.", "Intermediate · Power BI"),
+                ("A marketing manager asks why monthly revenue went up while profit margin went down. How would you analyze it?", "Breaking down discounts, COGS, product mix, channel costs, and cohort comparison.", "Intermediate · Analysis"),
+                ("How do you validate that the numbers on your dashboard actually match the source database?", "Reconciliation totals, sample spot-checks, date-range alignment, automated refresh checks.", "Intermediate · Quality"),
+            });
+            hard.AddRange(new[]
+            {
+                ("Sales suddenly dropped 15% in one region last week. Walk me step by step through how you'd investigate and present your findings to leadership.", "Data sanity check first, funnel/SKU/channel segmentation, external factors, root cause, revenue impact, recommended actions.", "Hard · Case Study"),
+                ("Your Power BI report with 50 million rows takes 25 seconds to load. How would you optimize it end to end?", "Star schema, removing unused columns, query folding, incremental refresh, aggregation tables, DAX optimization.", "Hard · Performance"),
+                ("If two departments define 'Active Customer' differently and ask you for one executive report, how do you resolve it?", "Aligning business stakeholders, documenting one metric dictionary, governance, and transparent notes.", "Hard · Strategy"),
+            });
         }
-        return result;
+        else if (ctx.Contains("ai ") || ctx.Contains("machine learning") || ctx.Contains("generative") || ctx.Contains("llm") || ctx.Contains("data scien") || ctx.Contains("nlp") || ctx.Contains("prompt"))
+        {
+            basic.AddRange(new[]
+            {
+                ("In simple terms, what is overfitting in machine learning and how can you detect it?", "Model memorizes training data; high train accuracy but poor validation accuracy; fix with regularization, more data, cross-validation.", "Basic · ML Fundamentals"),
+                ("Explain the difference between supervised, unsupervised, and reinforcement learning with one real-world example each.", "Labeled prediction (spam/price), unlabeled grouping (clustering), reward-based learning (games/robotics).", "Basic · ML Types"),
+                ("Why do we split data into training, validation, and test sets instead of evaluating on training data?", "Preventing data leakage, tuning hyperparameters on validation, unbiased final estimate on test set.", "Basic · Evaluation"),
+                ("What is the difference between a classification problem and a regression problem?", "Discrete class labels vs continuous numerical values, with example metrics like accuracy/F1 vs RMSE/MAE.", "Basic · Concepts"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("Explain how Retrieval-Augmented Generation (RAG) works and why companies prefer it over fine-tuning alone.", "Chunking, embeddings, vector search, prompt grounding, up-to-date facts, lower cost, citations.", "Intermediate · GenAI & RAG"),
+                ("When a dataset is heavily imbalanced (for example, 98% normal and 2% fraud), why is accuracy misleading and what metrics should you use?", "Predicting all majority gets 98%; use Precision, Recall, F1-score, PR-AUC, class weighting or resampling.", "Intermediate · Metrics"),
+                ("How do you design a strong prompt to make an LLM return reliable, structured JSON without extra text?", "Clear role/task, strict schema, few-shot examples, low temperature, validation and retry handling.", "Intermediate · Prompting"),
+                ("What steps do you take to handle missing features, outliers, and categorical variables in a ML pipeline?", "Imputation, outlier checks, one-hot/target encoding, fitting preprocessors only on train set.", "Intermediate · Pipelines"),
+            });
+            hard.AddRange(new[]
+            {
+                ("Your RAG chatbot occasionally hallucinates wrong answers for internal policies. How would you diagnose and reduce hallucinations in production?", "Evaluating retrieval vs generation separately, hybrid search + reranking, stricter grounding prompts, citations, abstain fallback.", "Hard · Architecture"),
+                ("How would you monitor an AI or ML model after deploying it to production, and when would you retrain it?", "Latency/cost/error tracking, data drift & concept drift, feedback loop, shadow testing, scheduled or trigger-based retraining.", "Hard · MLOps"),
+                ("How do you balance model accuracy, inference latency, and API cost when serving an LLM app to 100,000 users?", "Model routing (small vs large), caching, streaming, batching, token pruning, fallback thresholds.", "Hard · System Design"),
+            });
+        }
+        else if (ctx.Contains("hr") || ctx.Contains("recruit") || ctx.Contains("talent") || ctx.Contains("management") || ctx.Contains("product manager") || ctx.Contains("project manager"))
+        {
+            basic.AddRange(new[]
+            {
+                ("What are the key stages of an end-to-end recruitment or hiring lifecycle?", "Requirement gathering, sourcing, screening, structured interviews, offer, negotiation, onboarding.", "Basic · Process"),
+                ("What is the difference between a job description and a job specification?", "Duties/responsibilities of the role vs skills, qualifications, and experience required from the candidate.", "Basic · Fundamentals"),
+                ("How do you evaluate whether a candidate is a strong culture fit—not just technically qualified?", "Structured behavioral questions (STAR), values alignment, teamwork, adaptability, avoiding personal bias.", "Basic · Screening"),
+                ("Which 3 HR or team metrics matter most to track hiring and retention health?", "Time to hire, cost per hire, offer acceptance rate, attrition/turnover rate, eNPS.", "Basic · Metrics"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("Two key team members are in constant conflict and it's delaying a project. How would you resolve it fairly?", "Private listening, separating facts from emotions, aligning on shared goal, clear action items, follow-up.", "Intermediate · Conflict"),
+                ("You have 10 urgent open roles and limited budget. How do you prioritize sourcing and close the most critical roles first?", "Business impact, bottleneck roles, internal referrals, pipeline conversion metrics, hiring-manager alignment.", "Intermediate · Prioritization"),
+                ("How do you design an onboarding process so a new hire becomes productive in their first 30–60–90 days?", "Pre-boarding, buddy assignment, clear 30/60/90 milestones, regular check-ins, early feedback.", "Intermediate · Onboarding"),
+            });
+            hard.AddRange(new[]
+            {
+                ("A top performer asks for an immediate 35% salary hike outside the appraisal cycle, saying they have another offer. How do you handle it?", "Stay calm, check market benchmarks & internal parity, understand career motivations, explore total rewards & retention plan.", "Hard · Scenario"),
+                ("Employee attrition jumped from 10% to 24% in six months. Walk me through your diagnostic and turnaround plan.", "Exit interview trends, pulse surveys, manager/team heatmaps, compensation review, targeted action plan & tracking.", "Hard · Strategy"),
+                ("How would you handle an ethical or policy violation reported anonymously against a senior manager?", "Confidentiality, neutral fact-based investigation, legal/compliance escalation, fair documentation, zero retaliation.", "Hard · Ethics"),
+            });
+        }
+        else if (ctx.Contains("market") || ctx.Contains("seo") || ctx.Contains("sales") || ctx.Contains("social media") || ctx.Contains("content") || ctx.Contains("growth"))
+        {
+            basic.AddRange(new[]
+            {
+                ("What is the difference between SEO and paid search (SEM), and when would you use each?", "Organic long-term compounding traffic vs immediate paid intent-based traffic; combining both for funnel coverage.", "Basic · Channels"),
+                ("Explain CTR, Conversion Rate, and CAC in simple business terms.", "Clicks/Impressions (CTR), Conversions/Clicks (CVR), Total Acquisition Spend/New Customers (CAC).", "Basic · Metrics"),
+                ("What makes a landing page actually convert visitors into leads or customers?", "Clear value proposition, strong headline, social proof, mobile speed, single focused CTA, low friction form.", "Basic · Conversion"),
+                ("How do you identify your ideal target audience before launching a campaign?", "Demographics, pain points, search intent, past buyer data, customer interviews, personas.", "Basic · Strategy"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("Your ad campaign has a great CTR (5%), but almost no one is signing up. Where is the problem and how do you fix it?", "Message mismatch, slow landing page, weak trust/offer, confusing CTA, long form—run A/B tests.", "Intermediate · Funnel"),
+                ("How do you structure an A/B test so the results are actually trustworthy?", "One variable at a time, clear hypothesis, sufficient sample size, consistent duration, statistical confidence.", "Intermediate · Testing"),
+                ("A potential client says 'Your product is too expensive' during a sales call. How do you respond?", "Acknowledge, uncover true objection, reframe value/ROI vs cost of inaction, offer scoped option if appropriate.", "Intermediate · Sales"),
+            });
+            hard.AddRange(new[]
+            {
+                ("You have a ₹1,00,000 monthly budget to launch a brand-new product with zero brand awareness. How would you allocate it?", "Testing phase across channels, high-intent capture + content + retargeting, KPI milestones, kill losers/scale winners.", "Hard · Growth Plan"),
+                ("How would you handle attribution when a user sees an Instagram reel, reads a blog post, and finally converts via Google search?", "Moving beyond last-click to multi-touch/UTM tracking, cohort lift tests, and blended CAC/MER review.", "Hard · Attribution"),
+            });
+        }
+        else if (ctx.Contains("financ") || ctx.Contains("account") || ctx.Contains("bank") || ctx.Contains("audit") || ctx.Contains("tax") || ctx.Contains("invest"))
+        {
+            basic.AddRange(new[]
+            {
+                ("What are the three core financial statements and how are they connected?", "Income Statement (P&L), Balance Sheet, Cash Flow Statement—net income flows to retained earnings and operating cash flow.", "Basic · Statements"),
+                ("What is the difference between revenue, gross profit, and net profit?", "Top-line sales vs after COGS vs after all operating expenses, interest, and taxes.", "Basic · Fundamentals"),
+                ("Explain the difference between accounts receivable and accounts payable.", "Money owed to the company by customers (asset) vs money the company owes suppliers (liability).", "Basic · Working Capital"),
+                ("What is depreciation, and is it a cash expense?", "Allocating asset cost over useful life; non-cash expense that reduces taxable income and is added back in cash flow.", "Basic · Accounting"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("A company shows strong profit on its P&L, yet has negative operating cash flow. What could be happening?", "Rising receivables, inventory buildup, unpaid credit sales, aggressive revenue recognition, working capital strain.", "Intermediate · Analysis"),
+                ("How do you perform a monthly budget-vs-actual variance analysis for leadership?", "Price vs volume vs timing variances, material threshold focus, root-cause commentary, updated forecast.", "Intermediate · FP&A"),
+                ("Which ratios would you check first to evaluate a company's short-term liquidity and debt health?", "Current ratio, quick ratio, debt-to-equity, interest coverage ratio, cash conversion cycle.", "Intermediate · Ratios"),
+            });
+            hard.AddRange(new[]
+            {
+                ("If you had to value a profitable mid-size business in 20 minutes, which methods would you combine and why?", "DCF (intrinsic value), comparable company multiples (EV/EBITDA, P/E), and sensitivity ranges.", "Hard · Valuation"),
+                ("You spot a recurring reconciliation discrepancy right before quarterly audit close. What steps do you take?", "Isolate the period/entry, trace source vouchers, assess materiality, escalate transparently, document controls fix.", "Hard · Controls"),
+            });
+        }
+        else if (ctx.Contains("ui") || ctx.Contains("ux") || ctx.Contains("design") || ctx.Contains("figma") || ctx.Contains("graphic"))
+        {
+            basic.AddRange(new[]
+            {
+                ("What is the difference between UI design and UX design?", "UX focuses on research, flows, and usability; UI focuses on visual craft, typography, color, and interaction polish.", "Basic · Fundamentals"),
+                ("When would you use low-fidelity wireframes instead of a high-fidelity Figma prototype?", "Fast exploration and flow validation before spending time on visual polish and stakeholders nitpicking colors.", "Basic · Process"),
+                ("Name 3 accessibility best practices every designer should follow.", "Color contrast (WCAG), readable font sizes, keyboard focus states, clear labels/alt text, touch targets.", "Basic · Accessibility"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("Users drop off during a 4-step signup form. How would you diagnose and redesign it?", "Analytics funnel drop-off, session recordings/interviews, cut unnecessary fields, progressive disclosure, inline validation.", "Intermediate · UX Problem"),
+                ("How do you build and maintain a scalable design system for multiple product teams?", "Design tokens, reusable component variants, clear documentation, engineering sync, versioning.", "Intermediate · Systems"),
+            });
+            hard.AddRange(new[]
+            {
+                ("A stakeholder insists on adding a flashy popup that you know hurts user experience. How do you handle it?", "Share user evidence/risks, propose a non-intrusive alternative, align on measurable success metric, run an A/B test.", "Hard · Stakeholder"),
+            });
+        }
+        else if (ctx.Contains("cloud") || ctx.Contains("devops") || ctx.Contains("aws") || ctx.Contains("azure") || ctx.Contains("docker") || ctx.Contains("kubernetes") || ctx.Contains("cyber") || ctx.Contains("security"))
+        {
+            basic.AddRange(new[]
+            {
+                ("What is the difference between a Virtual Machine and a Docker Container?", "VMs virtualize hardware with a full guest OS; containers share the host kernel and are lighter and faster to start.", "Basic · Containers"),
+                ("Explain CI/CD in simple terms and why engineering teams rely on it.", "Automated build/test (CI) and safe repeatable deployment (CD) to catch bugs early and ship faster.", "Basic · DevOps"),
+                ("What is the difference between authentication and authorization?", "AuthN verifies who you are (login/JWT); AuthZ verifies what resources/actions you are allowed to access (roles/claims).", "Basic · Security"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("How do you keep secrets, API keys, and database passwords safe across dev, staging, and production?", "Secret managers/Key Vault, env variables, least privilege, never committing to Git, key rotation.", "Intermediate · Security"),
+                ("What happens step by step when a user visits an HTTPS website behind a load balancer?", "DNS resolution, TCP/TLS handshake, load balancer health check & routing, app response, caching/CDN.", "Intermediate · Networking"),
+                ("Explain the top common web vulnerabilities (like SQL Injection and XSS) and how you prevent them.", "Parameterized queries/ORMs for SQLi; output encoding, sanitization, and CSP headers for XSS.", "Intermediate · OWASP"),
+            });
+            hard.AddRange(new[]
+            {
+                ("A production deployment suddenly causes 500 errors for 30% of users. Walk me through your incident response.", "Detect/confirm blast radius, immediate rollback or feature-flag kill switch, gather logs/traces, root cause fix, blameless postmortem.", "Hard · Incident"),
+                ("How would you design a zero-downtime deployment pipeline for a busy API with database schema changes?", "Blue-green/canary rollout, backward-compatible expand-and-contract migrations, health probes, automated rollback.", "Hard · Architecture"),
+            });
+        }
+        else
+        {
+            // Default: Web / Software / Full Stack Developer (and general technical roles)
+            basic.AddRange(new[]
+            {
+                ("What is the difference between synchronous and asynchronous programming, and where do you use async/await?", "Blocking vs non-blocking I/O; keeping UI/server threads responsive during API or database calls.", "Basic · Fundamentals"),
+                ("Explain the difference between HTTP GET, POST, PUT, PATCH, and DELETE with appropriate status codes.", "Idempotency, reading vs creating vs full/partial update vs delete; 200, 201, 204, 400, 401, 403, 404, 500.", "Basic · REST APIs"),
+                ("What is the difference between SQL INNER JOIN and LEFT JOIN, and why do indexes speed up queries?", "Matching vs preserving left rows; B-tree indexes reduce full table scans at the cost of extra write overhead.", "Basic · Databases"),
+                ("In frontend development (React/Next.js or JS), what is the difference between state and props?", "Props are read-only inputs passed from parent; state is mutable local data that triggers UI re-renders.", "Basic · Frontend"),
+            });
+            intermediate.AddRange(new[]
+            {
+                ("How does JWT authentication work with Access Tokens and Refresh Tokens, and where should tokens be stored safely?", "Signed stateless short-lived access token, rotated refresh token in DB, HttpOnly/Secure cookies or careful handling, expiry.", "Intermediate · Security"),
+                ("Walk me through how you debug a slow API endpoint that suddenly takes 4 seconds instead of 150ms.", "Check logs/traces, isolate DB query (EXPLAIN/execution plan) vs N+1 queries vs external calls vs CPU/memory, add caching/indexes.", "Intermediate · Debugging"),
+                ("What are the key differences between client-side rendering (CSR) and server-side rendering (SSR)?", "Initial HTML load speed, SEO, TTFB, hydration cost, server compute vs browser compute.", "Intermediate · Architecture"),
+                ("Tell me about a real bug or feature in one of your projects that gave you trouble—how did you solve it?", "Clear problem context, structured root-cause investigation, exact fix, and what you learned.", "Intermediate · Project"),
+            });
+            hard.AddRange(new[]
+            {
+                ("How would you design a rate limiter and caching strategy to protect a public API from sudden traffic spikes?", "Token bucket or sliding window in Redis, graceful 429 headers, CDN/cache headers, cache invalidation strategy.", "Hard · System Design"),
+                ("Suppose two users try to book the exact last seat at the exact same millisecond. How do you prevent double booking?", "Database transactions with row-level locking, optimistic concurrency (rowversion), or unique constraints + idempotency keys.", "Hard · Concurrency"),
+                ("How would you scale a single-server web app to support 10x more traffic without rewriting everything?", "Measure bottlenecks first, horizontal stateless scaling behind load balancer, read replicas, caching, async queues, CDN.", "Hard · Scalability"),
+            });
+        }
+
+        // Shuffle WITHIN each tier so questions never repeat, while keeping progression strictly Basic -> Intermediate -> Hard
+        var shuffledBasic = basic.OrderBy(_ => Random.Shared.Next()).ToList();
+        var shuffledInter = intermediate.OrderBy(_ => Random.Shared.Next()).ToList();
+        var shuffledHard = hard.OrderBy(_ => Random.Shared.Next()).ToList();
+
+        var remaining = Math.Max(1, count - 1);
+        var basicTarget = Math.Max(1, (int)Math.Ceiling(remaining * 0.35));
+        var hardTarget = remaining >= 4 ? Math.Max(1, (int)Math.Floor(remaining * 0.30)) : (remaining >= 3 ? 1 : 0);
+        var interTarget = Math.Max(0, remaining - basicTarget - hardTarget);
+
+        var result = new List<(string QuestionText, string ExpectedKeyPoints, string TopicTag)> { intro };
+
+        result.AddRange(shuffledBasic.Take(basicTarget));
+        result.AddRange(shuffledInter.Take(interTarget));
+        result.AddRange(shuffledHard.Take(hardTarget));
+
+        // Top up from remaining pools in order if count exceeded one tier's size
+        var leftovers = shuffledBasic.Skip(basicTarget)
+            .Concat(shuffledInter.Skip(interTarget))
+            .Concat(shuffledHard.Skip(hardTarget))
+            .ToList();
+
+        var idx = 0;
+        while (result.Count < count && idx < leftovers.Count)
+        {
+            result.Add(leftovers[idx++]);
+        }
+
+        return result.Take(count).ToList();
     }
 
     public async Task<InterviewAnswerDto> EvaluateInterviewAnswerAsync(

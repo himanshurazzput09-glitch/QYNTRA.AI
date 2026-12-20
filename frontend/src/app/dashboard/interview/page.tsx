@@ -141,6 +141,8 @@ export default function InterviewPage() {
   const silenceNudgedRef = useRef<boolean>(false);
   const faceWarnedRef = useRef<boolean>(false);
   const isListeningRef = useRef<boolean>(false);
+  const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
+  const [voiceLabel, setVoiceLabel] = useState<string>("en-IN");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -174,7 +176,32 @@ export default function InterviewPage() {
     };
     setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
 
+    // Preload and prefer natural Indian English (en-IN) voice for speechSynthesis
+    const loadPreferredVoice = () => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return;
+      const preferred =
+        voices.find((v) => v.lang.toLowerCase() === "en-in" && /prabhat|neerja|natural|online/i.test(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase() === "en-in" && /ravi|heera|rishi|veena|india/i.test(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase() === "en-in") ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-in") || /india/i.test(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase() === "en-gb") ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+      if (preferred) {
+        voiceRef.current = preferred;
+        setVoiceLabel(preferred.lang.toLowerCase().includes("in") ? "Indian EN" : preferred.lang);
+      }
+    };
+    loadPreferredVoice();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.addEventListener("voiceschanged", loadPreferredVoice);
+    }
+
     return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.removeEventListener("voiceschanged", loadPreferredVoice);
+      }
       stopAllMedia();
     };
   }, []);
@@ -406,7 +433,15 @@ export default function InterviewPage() {
     if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.0;
+    const chosenVoice = voiceRef.current;
+    if (chosenVoice) {
+      utter.voice = chosenVoice;
+      utter.lang = chosenVoice.lang || "en-IN";
+    } else {
+      utter.lang = "en-IN";
+    }
+    utter.rate = 0.96;
+    utter.pitch = 1.0;
     utter.onstart = () => setIsSpeaking(true);
     utter.onend = () => setIsSpeaking(false);
     utter.onerror = () => setIsSpeaking(false);
@@ -506,7 +541,7 @@ export default function InterviewPage() {
         const rec = new SpeechRec();
         rec.continuous = true;
         rec.interimResults = true;
-        rec.lang = "en-US";
+        rec.lang = "en-IN";
         let releasedConflictStream = false;
 
         isListeningRef.current = true;
@@ -654,9 +689,8 @@ export default function InterviewPage() {
 
   const submitAnswer = async () => {
     if (!active || !answerText.trim()) return;
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+    if (isListening || isListeningRef.current) {
+      stopMicResources();
     }
     const q = active.questions[activeQIndex];
     setLoading(true);
@@ -676,9 +710,14 @@ export default function InterviewPage() {
         const mistakeMsg = evaluated.mistakes.length > 0
           ? ` What went wrong: ${evaluated.mistakes.join(", ")}.`
           : "";
+        const isIntro = q.topicTag.toLowerCase().includes("introduction") || activeQIndex === 0;
         const spokenFeedback = evaluated.scoreOutOf10 < 6
-          ? `Not quite right—let me explain. I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${mistakeMsg}${missingMsg} Here is the right way to answer it: ${evaluated.suggestedImprovedAnswer}`
-          : `Good job! I'd rate this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} ${evaluated.communicationFeedback}`;
+          ? isIntro
+            ? `Thank you for introducing yourself. Let me share quick feedback—I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} A strong intro works best like this: ${evaluated.suggestedImprovedAnswer}`
+            : `Not quite right—let me explain clearly. I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${mistakeMsg}${missingMsg} Here is the right way to answer it: ${evaluated.suggestedImprovedAnswer}`
+          : isIntro
+            ? `Nice introduction! I'd rate it ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} Let's move to the next question whenever you're ready.`
+            : `Good answer! I'd rate this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} ${evaluated.communicationFeedback}`;
         pushLog("ai", spokenFeedback);
         speakText(spokenFeedback);
       }
@@ -1102,7 +1141,7 @@ export default function InterviewPage() {
 
                 <button type="button" onClick={() => { if (voiceEnabled) stopSpeaking(); setVoiceEnabled((v) => !v); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold surface-card">
                   {voiceEnabled ? <Volume2 className="w-4 h-4 text-[#06B6D4]" /> : <VolumeX className="w-4 h-4" />}
-                  AI Voice: {voiceEnabled ? "ON" : "OFF"}
+                  AI Voice: {voiceEnabled ? `ON (${voiceLabel})` : "OFF"}
                 </button>
 
                 <button type="button" onClick={() => setConfirmEnd(true)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25">
