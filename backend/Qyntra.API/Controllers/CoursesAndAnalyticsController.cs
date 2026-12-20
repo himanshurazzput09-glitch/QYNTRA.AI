@@ -53,7 +53,7 @@ public class DashboardController : ControllerBase
         var weeklyActivity = days.Select(d =>
         {
             var dayAttempts = attempts.Count(a => a.CompletedAt?.Date == d);
-            var mins = dayAttempts * 20 + (d == DateTime.UtcNow.Date ? 25 : 0);
+            var mins = dayAttempts * 20;
             return new WeeklyActivityPointDto(d.ToString("ddd"), mins, dayAttempts);
         }).ToList();
 
@@ -69,12 +69,25 @@ public class DashboardController : ControllerBase
             .AsNoTracking()
             .ToListAsync();
 
-        var recCourses = await _db.Courses
+        var allPublishedCourses = await _db.Courses
             .Include(c => c.SkillCategory).Include(c => c.Modules).ThenInclude(m => m.Lessons)
             .Where(c => c.IsPublished)
-            .Take(3)
             .AsNoTracking()
             .ToListAsync();
+
+        var targetKeywords = (user.Profile?.TargetRole ?? string.Empty)
+            .Split(new[] { ' ', '/', '-', ',', '&' }, StringSplitOptions.RemoveEmptyEntries)
+            .Where(k => k.Length >= 3)
+            .ToList();
+
+        var recCourses = allPublishedCourses
+            .OrderByDescending(c => targetKeywords.Count(k =>
+                c.Title.Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                c.SkillCategory.Name.Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                c.Summary.Contains(k, StringComparison.OrdinalIgnoreCase)))
+            .ThenByDescending(c => c.CreatedAt)
+            .Take(3)
+            .ToList();
 
         var overallProgress = enrollments.Count == 0 && attempts.Count == 0
             ? 0
@@ -175,7 +188,7 @@ public class AnalyticsController : ControllerBase
         var weekly = days.Select(d =>
         {
             var count = attempts.Count(a => a.CompletedAt?.Date == d);
-            return new WeeklyActivityPointDto(d.ToString("ddd"), count * 25 + (d == DateTime.UtcNow.Date ? 20 : 0), count);
+            return new WeeklyActivityPointDto(d.ToString("ddd"), count * 25, count);
         }).ToList();
 
         var latestReport = await _db.AIReports

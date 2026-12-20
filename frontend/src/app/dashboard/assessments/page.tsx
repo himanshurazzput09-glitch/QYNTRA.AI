@@ -479,7 +479,7 @@ export default function AssessmentsPage() {
                     className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[var(--bg-elevated)] hover:bg-[#7C3AED] hover:text-white text-sm font-medium transition-colors"
                   >
                     <Brain className="w-4 h-4" />
-                    Start Assessment ({a.questionCount} Qs)
+                    Start Assessment ({a.questionCount} {a.questionCount === 1 ? "Q" : "Qs"})
                   </button>
                 </div>
               ))}

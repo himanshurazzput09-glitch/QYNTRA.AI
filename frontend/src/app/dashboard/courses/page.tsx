@@ -162,7 +162,9 @@ export default function CoursesPage() {
                 </div>
                 <div className="space-y-3">
                   <div className="text-xs text-[var(--text-secondary)] flex justify-between">
-                    <span>{c.moduleCount} Modules • {c.lessonCount} Lessons</span>
+                    <span>
+                      {c.moduleCount} {c.moduleCount === 1 ? "Module" : "Modules"} • {c.lessonCount} {c.lessonCount === 1 ? "Lesson" : "Lessons"}
+                    </span>
                     <span>{c.progressPercentage}%</span>
                   </div>
                   <div className="flex gap-2">

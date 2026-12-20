@@ -1044,17 +1044,21 @@ Return JSON: {{
         var variant = existingSet.Count % 3;
         if (variant == 0)
         {
-            var title = $"Sliding Window Max Sum (k={k}, {topic})";
+            var title = $"Sliding Window Max Sum (k={k})";
             int suffix = 2;
-            while (existingSet.Contains(title)) title = $"Sliding Window Max Sum (k={k}, {topic} #{suffix++})";
+            while (existingSet.Contains(title)) title = $"Sliding Window Max Sum (k={k}, Variant {suffix++})";
+            var windowExample = MaxWindowSum(new[] { 2, 1, 5, 1, 3, 2 }, k).ToString();
             return new GeneratedCodingProblemPayload(
                 title,
                 $"Given a space-separated integer array `nums` on line 1, find the maximum sum of any contiguous subarray of length `{k}`.",
                 $"k = {k}, nums.length >= {k}",
-                $"[{{{{\"input\":\"2 1 5 1 3 2\",\"output\":\"{MaxWindowSum(new[] { 2, 1, 5, 1, 3, 2 }, k)}\",\"explanation\":\"Max sum of any {k} consecutive numbers.\"}}}}]",
                 JsonSerializer.Serialize(new[]
                 {
-                    new { input = "2 1 5 1 3 2", expected = MaxWindowSum(new[] { 2, 1, 5, 1, 3, 2 }, k).ToString() },
+                    new { input = "2 1 5 1 3 2", output = windowExample, explanation = $"Max sum of any {k} consecutive numbers." }
+                }),
+                JsonSerializer.Serialize(new[]
+                {
+                    new { input = "2 1 5 1 3 2", expected = windowExample },
                     new { input = "1 9 2 8 3 7", expected = MaxWindowSum(new[] { 1, 9, 2, 8, 3, 7 }, k).ToString() },
                     new { input = "4 4 4 4 4", expected = MaxWindowSum(new[] { 4, 4, 4, 4, 4 }, k).ToString() }
                 }),
@@ -1062,17 +1066,21 @@ Return JSON: {{
             );
         }
 
-        var rotTitle = $"Rotate Array by {k} ({topic})";
+        var rotTitle = $"Rotate Array by {k} (Arrays)";
         var rotSuffix = 2;
         while (existingSet.Contains(rotTitle))
         {
-            rotTitle = $"Rotate Array by {k} ({topic} #{rotSuffix++})";
+            rotTitle = $"Rotate Array by {k} (Arrays #{rotSuffix++})";
         }
+        var rotExample = string.Join(" ", RotateRight(new[] { 1, 2, 3, 4, 5 }, k));
         return new GeneratedCodingProblemPayload(
             rotTitle,
             $"Given a space-separated integer array `nums` on line 1, rotate the array to the right by `{k}` steps and print the resulting space-separated array.",
             $"1 <= nums.length <= 10^4\nRotation steps k = {k}",
-            $"[{{{{\"input\":\"1 2 3 4 5\",\"output\":\"{string.Join(" ", RotateRight(new[] { 1, 2, 3, 4, 5 }, k))}\",\"explanation\":\"Rotated right by {k} positions.\"}}}}]",
+            JsonSerializer.Serialize(new[]
+            {
+                new { input = "1 2 3 4 5", output = rotExample, explanation = $"Rotated right by {k} positions." }
+            }),
             JsonSerializer.Serialize(new[]
             {
                 new { input = "1 2 3 4 5", expected = string.Join(" ", RotateRight(new[] { 1, 2, 3, 4, 5 }, k)) },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { PricingSection } from "@/components/PricingSection";
 import {
   ArrowRight,
   Brain,
@@ -64,9 +65,8 @@ export default function HomePage() {
           <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.18),transparent_60%),radial-gradient(ellipse_at_bottom_right,_rgba(6,182,212,0.12),transparent_55%)]" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative text-center">
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 1, y: 0 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
               className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#7C3AED]/30 bg-[#7C3AED]/10 text-xs font-medium text-[#06B6D4] mb-6"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#7C3AED]" />
@@ -74,9 +74,8 @@ export default function HomePage() {
             </motion.div>
 
             <motion.h1
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 1, y: 0 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.05 }}
               className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight max-w-4xl mx-auto leading-[1.1]"
             >
               Unlock Your Potential with{" "}
@@ -86,18 +85,16 @@ export default function HomePage() {
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 1, y: 0 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.12 }}
               className="mt-6 text-lg text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed"
             >
               Assess your skills, discover your strengths, improve your weaknesses, and build your future with personalized AI learning.
             </motion.p>
 
             <motion.div
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 1, y: 0 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.18 }}
               className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4"
             >
               <Link
@@ -109,7 +106,7 @@ export default function HomePage() {
               </Link>
               <Link
                 href="/features"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl surface-card hover:border-[#06B6D4]/50 font-semibold text-sm transition-all"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-primary)] hover:border-[#06B6D4] font-semibold text-sm transition-all"
               >
                 Explore Features
               </Link>
@@ -247,47 +244,7 @@ export default function HomePage() {
         </section>
 
         {/* 7. Pricing Preview */}
-        <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <h2 className="text-3xl font-bold tracking-tight">Simple, Transparent Plans</h2>
-            <p className="mt-2 text-[var(--text-secondary)]">Start free and upgrade when you need unlimited AI simulations.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-            {[
-              { name: "Starter", price: "$0", desc: "For students exploring their baseline", items: ["5 AI Skill Assessments / mo", "Coding Arena access", "Basic Learning Roadmap"] },
-              { name: "Pro Learner", price: "$19", desc: "For active job seekers & developers", popular: true, items: ["Unlimited AI Assessments", "Unlimited AI Mock Interviews", "Verified PDF Certificates", "Full Performance Analytics"] },
-              { name: "Campus & Teams", price: "$49", desc: "For bootcamps & engineering teams", items: ["Instructor Course Builder", "Admin Analytics Console", "Cohort Progress Tracking"] },
-            ].map((p) => (
-              <div
-                key={p.name}
-                className={`surface-card rounded-2xl p-6 flex flex-col ${p.popular ? "border-[#7C3AED] ring-1 ring-[#7C3AED]/40" : ""}`}
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-lg">{p.name}</h3>
-                  {p.popular && <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#7C3AED]/20 text-[#7C3AED] font-medium">Popular</span>}
-                </div>
-                <div className="mt-4 text-3xl font-bold">{p.price}<span className="text-sm font-normal text-[var(--text-secondary)]">/mo</span></div>
-                <p className="text-xs text-[var(--text-secondary)] mt-1 mb-6">{p.desc}</p>
-                <ul className="space-y-2.5 text-sm flex-1 mb-6">
-                  {p.items.map((it) => (
-                    <li key={it} className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
-                      <span>{it}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href="/register"
-                  className={`text-center py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                    p.popular ? "bg-[#7C3AED] hover:bg-[#6D28D9] text-white" : "border border-[var(--border-color)] hover:bg-[var(--bg-elevated)]"
-                  }`}
-                >
-                  Get Started
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
+        <PricingSection compact />
 
         {/* 8. FAQ */}
         <section className="py-20 bg-[var(--bg-secondary)] border-t border-[var(--border-color)]">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/DashboardShell";
 import { useAuth, useToast } from "@/context/Providers";
 import { apiFetch } from "@/lib/api";
@@ -17,6 +17,18 @@ export default function ProfilePage() {
   const [githubUrl, setGithubUrl] = useState(user?.profile?.githubUrl || "");
   const [linkedInUrl, setLinkedInUrl] = useState(user?.profile?.linkedInUrl || "");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.fullName || "");
+    setBio(user.profile?.bio || "");
+    setCurrentRole(user.profile?.currentRole || "");
+    setTargetRole(user.profile?.targetRole || "");
+    setExperienceLevel(user.profile?.experienceLevel || "Intermediate");
+    setDailyLearningMinutes(user.profile?.dailyLearningMinutes || 60);
+    setGithubUrl(user.profile?.githubUrl || "");
+    setLinkedInUrl(user.profile?.linkedInUrl || "");
+  }, [user]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/DashboardShell";
 import { EmptyState, LoadingSkeleton } from "@/components/UIHelpers";
 import { apiFetch } from "@/lib/api";
-import { useToast } from "@/context/Providers";
+import { useAuth, useToast } from "@/context/Providers";
 import { Compass, Sparkles } from "lucide-react";
 
 interface RoadmapItem {
@@ -53,6 +53,7 @@ const careerGoals = [
 ];
 
 export default function RoadmapPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([]);
   const [careerGoal, setCareerGoal] = useState(careerGoals[0]);
@@ -60,6 +61,16 @@ export default function RoadmapPage() {
   const [dailyMinutes, setDailyMinutes] = useState(60);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    const target = user?.profile?.targetRole?.toLowerCase();
+    if (!target) return;
+    const match = careerGoals.find(
+      (g) => g.toLowerCase() === target || g.toLowerCase().includes(target) || target.includes(g.toLowerCase().split(" ")[0])
+    );
+    if (match) setCareerGoal(match);
+    if (user?.profile?.dailyLearningMinutes) setDailyMinutes(user.profile.dailyLearningMinutes);
+  }, [user]);
 
   const load = () => {
     apiFetch<Roadmap[]>("/api/roadmaps")
@@ -109,16 +120,25 @@ export default function RoadmapPage() {
             <Compass className="w-5 h-5 text-[#7C3AED]" />
             <span>AI Personalized Learning Roadmap</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <select value={careerGoal} onChange={(e) => setCareerGoal(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm">
-              {careerGoals.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
-            <select value={currentLevel} onChange={(e) => setCurrentLevel(Number(e.target.value))} className="px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm">
-              <option value={1}>Beginner</option>
-              <option value={2}>Intermediate</option>
-              <option value={3}>Advanced</option>
-            </select>
-            <input type="number" min={15} max={480} value={dailyMinutes} onChange={(e) => setDailyMinutes(Number(e.target.value))} className="px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm" placeholder="Mins/day" />
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Career Goal</label>
+              <select value={careerGoal} onChange={(e) => setCareerGoal(e.target.value)} className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm">
+                {careerGoals.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Current Level</label>
+              <select value={currentLevel} onChange={(e) => setCurrentLevel(Number(e.target.value))} className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm">
+                <option value={1}>Beginner</option>
+                <option value={2}>Intermediate</option>
+                <option value={3}>Advanced</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Daily Minutes</label>
+              <input type="number" min={15} max={480} value={dailyMinutes} onChange={(e) => setDailyMinutes(Number(e.target.value))} className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm" placeholder="Mins/day" />
+            </div>
             <button disabled={generating} onClick={generate} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#7C3AED] text-white text-sm font-semibold whitespace-nowrap">
               <Sparkles className="w-4 h-4" /> {generating ? "Generating..." : "Generate Roadmap"}
             </button>
