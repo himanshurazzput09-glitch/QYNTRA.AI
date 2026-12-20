@@ -14,6 +14,7 @@ public static class DatabaseSeeder
     {
         await db.Database.MigrateAsync();
         await InterviewCatalogSeeder.SeedAsync(db);
+        await ExtendedSkillsSeeder.SeedAsync(db);
 
         if (!await db.SubscriptionPlans.AnyAsync())
         {

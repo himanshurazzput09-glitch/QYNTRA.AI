@@ -29,6 +29,7 @@ public interface IGeminiAIService
         int count, string? specificSkills = null, string? jobDescription = null, string? companyType = null, string? resumeText = null);
     Task<InterviewAnswerDto> EvaluateInterviewAnswerAsync(string category, string jobRole, string difficulty, string questionText, string expectedKeyPoints, string userAnswer);
     Task<AIReportDto> GeneratePerformanceReportAsync(Guid userId, string fullName, double avgScore, List<SkillProgressPointDto> skills, List<TopicPerformanceDto> topics);
+    Task<GeneratedCodingProblemPayload> GenerateCodingProblemAsync(string topic, string difficulty, IEnumerable<string> existingTitles);
 }
 
 public interface ISandboxedCodeRunner
@@ -39,6 +40,7 @@ public interface ISandboxedCodeRunner
 public interface ICertificatePdfService
 {
     byte[] GenerateCertificatePdf(CertificateDto certificate);
+    byte[] GenerateVerificationQrPng(string verificationCode);
     byte[] GenerateInterviewReportPdf(InterviewSessionDto session, string candidateName);
     byte[] GenerateInvoicePdf(string invoiceNumber, string customerName, string customerEmail, string planName, decimal amountRupees, string currency, DateTime issuedAt, string paymentId);
 }

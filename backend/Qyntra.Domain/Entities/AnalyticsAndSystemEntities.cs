@@ -61,3 +61,21 @@ public class AuditLog : BaseEntity
     public string? Details { get; set; }
     public string? IpAddress { get; set; }
 }
+
+public class InternshipEnrollment : BaseEntity
+{
+    public Guid UserId { get; set; }
+    public ApplicationUser User { get; set; } = null!;
+
+    public string Track { get; set; } = string.Empty;
+    public int DurationMonths { get; set; } = 6;
+    public int DurationDays { get; set; } = 180;
+    public DateTime StartDate { get; set; } = DateTime.UtcNow;
+    public DateTime TargetEndDate { get; set; } = DateTime.UtcNow.AddDays(180);
+    public string Status { get; set; } = "InProgress";
+    public string? ProjectTitle { get; set; }
+    public string? ProjectUrl { get; set; }
+    public string? ProjectSummary { get; set; }
+    public Guid? CertificateId { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}

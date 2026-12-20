@@ -5,9 +5,11 @@ import React from "react";
 export function QyntraLogo({
   size = "md",
   showTagline = false,
+  inverted = false,
 }: {
   size?: "sm" | "md" | "lg";
   showTagline?: boolean;
+  inverted?: boolean;
 }) {
   const iconSize = size === "lg" ? "w-12 h-12" : size === "sm" ? "w-8 h-8" : "w-10 h-10";
   const textSize = size === "lg" ? "text-2xl" : size === "sm" ? "text-base" : "text-xl";
@@ -48,7 +50,7 @@ export function QyntraLogo({
         <path
           d="M24 33.5C26.5 32.5 29.5 33 32 34.8C34.5 33 37.5 32.5 40 33.5V41.5C37.5 40.5 34.5 41 32 42.8C29.5 41 26.5 40.5 24 41.5V33.5Z"
           fill="currentColor"
-          className="text-[var(--text-primary)]"
+          className={inverted ? "text-white" : "text-[var(--text-primary)]"}
           opacity="0.9"
         />
 
@@ -68,7 +70,7 @@ export function QyntraLogo({
       {/* Wordmark */}
       <div className="flex flex-col leading-none">
         <div className="flex items-center gap-1.5">
-          <span className={`${textSize} font-extrabold tracking-tight text-[var(--text-primary)]`}>
+          <span className={`${textSize} font-extrabold tracking-tight ${inverted ? "text-white" : "text-[var(--text-primary)]"}`}>
             QYNTRA
           </span>
           <span className="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#7C3AED] to-[#06B6D4] text-white text-xs font-extrabold tracking-wide shadow-sm shadow-[#7C3AED]/30">
@@ -76,7 +78,7 @@ export function QyntraLogo({
           </span>
         </div>
         {showTagline && (
-          <span className="text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)] mt-1">
+          <span className={`text-[10px] tracking-[0.18em] uppercase mt-1 ${inverted ? "text-slate-300" : "text-[var(--text-secondary)]"}`}>
             Learn <span className="text-[#7C3AED]">•</span> Assess <span className="text-[#06B6D4]">•</span> Grow
           </span>
         )}

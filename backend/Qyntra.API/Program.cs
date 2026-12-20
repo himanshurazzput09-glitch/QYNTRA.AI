@@ -16,7 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // 1. Database & Identity
 builder.Services.AddDbContext<QyntraDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+           .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
 
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
@@ -112,6 +113,29 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var db = services.GetRequiredService<QyntraDbContext>();
+        await db.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID('InternshipEnrollments', 'U') IS NULL
+            CREATE TABLE InternshipEnrollments (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Track NVARCHAR(256) NOT NULL,
+                DurationMonths INT NOT NULL,
+                DurationDays INT NOT NULL,
+                StartDate DATETIME2 NOT NULL,
+                TargetEndDate DATETIME2 NOT NULL,
+                Status NVARCHAR(50) NOT NULL,
+                ProjectTitle NVARCHAR(256) NULL,
+                ProjectUrl NVARCHAR(512) NULL,
+                ProjectSummary NVARCHAR(MAX) NULL,
+                CertificateId UNIQUEIDENTIFIER NULL,
+                CompletedAt DATETIME2 NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+            IF COL_LENGTH('InternshipEnrollments', 'DeletedAt') IS NULL
+                ALTER TABLE InternshipEnrollments ADD DeletedAt DATETIME2 NULL;");
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
         await DatabaseSeeder.SeedAsync(db, userManager, roleManager);

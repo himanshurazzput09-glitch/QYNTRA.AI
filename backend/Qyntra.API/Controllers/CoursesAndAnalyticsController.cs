@@ -291,6 +291,13 @@ public class CertificatesController : ControllerBase
 
         return Ok(new CertificateDto(c.Id, c.CertificateNumber, c.StudentName, c.Title, c.IssuedAt, c.Score, c.VerificationCode, c.IsValid));
     }
+
+    [HttpGet("qr/{code}")]
+    public IActionResult GetQrCode(string code)
+    {
+        var bytes = _pdf.GenerateVerificationQrPng(code);
+        return File(bytes, "image/png");
+    }
 }
 
 [ApiController]

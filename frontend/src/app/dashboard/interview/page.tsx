@@ -130,6 +130,7 @@ export default function InterviewPage() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [faceStatus, setFaceStatus] = useState<"off" | "checking" | "verified" | "not_visible">("off");
@@ -141,6 +142,9 @@ export default function InterviewPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const micAnimRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
   const loadCatalog = () => {
@@ -182,7 +186,15 @@ export default function InterviewPage() {
     return () => clearInterval(timer);
   }, [active]);
 
-  // Real-time Face / Camera Visibility Check (runs every 4s during active call)
+  // Attach camera stream cleanly whenever video element mounts
+  useEffect(() => {
+    if (cameraOn && streamRef.current && videoRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraOn, active]);
+
+  // Real-time Face / Camera Visibility Check (runs immediately at 700ms, then every 2.5s)
   useEffect(() => {
     if (!active) {
       setFaceStatus("off");
@@ -202,10 +214,10 @@ export default function InterviewPage() {
     faceWarnedRef.current = false;
     setFaceStatus("checking");
 
-    const checkInterval = setInterval(async () => {
+    const runFaceCheck = async () => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2) return;
+      if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0) return;
 
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) return;
@@ -225,20 +237,29 @@ export default function InterviewPage() {
         }
       }
 
-      if (!w.FaceDetector) {
-        // Fallback: check center-frame brightness & contrast variance (detects covered/black/blank camera)
-        const data = ctx.getImageData(40, 20, 80, 80).data;
+      // Always fall through to reliable pixel luminance + contrast + skin-tone check if FaceDetector unavailable or returned 0
+      if (!faceDetected) {
+        const data = ctx.getImageData(35, 15, 90, 90).data;
         let sum = 0;
         let sumSq = 0;
+        let skinPixels = 0;
         const n = data.length / 4;
         for (let i = 0; i < data.length; i += 4) {
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
           sum += lum;
           sumSq += lum * lum;
+          // Broad skin-tone / warm face-region heuristic across lighting conditions
+          if (r > 55 && g > 35 && b > 20 && r > g && r > b && Math.abs(r - g) > 10) {
+            skinPixels++;
+          }
         }
         const mean = sum / n;
         const variance = sumSq / n - mean * mean;
-        faceDetected = mean > 22 && variance > 90;
+        const skinRatio = skinPixels / n;
+        faceDetected = mean > 20 && variance > 65 && (skinRatio > 0.04 || variance > 350);
       }
 
       if (faceDetected) {
@@ -253,9 +274,15 @@ export default function InterviewPage() {
           speakText(warn);
         }
       }
-    }, 4000);
+    };
 
-    return () => clearInterval(checkInterval);
+    const initialTimer = setTimeout(runFaceCheck, 700);
+    const checkInterval = setInterval(runFaceCheck, 2500);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(checkInterval);
+    };
   }, [active, cameraOn]);
 
   // Real-time Silence / Inactivity Nudge (if student hasn't spoken or typed for 16s on an unanswered question)
@@ -313,16 +340,30 @@ export default function InterviewPage() {
     setInterviewerLog((prev) => [...prev.slice(-8), { role, text, time }]);
   };
 
+  const stopMicResources = () => {
+    try { recognitionRef.current?.stop(); } catch { }
+    if (micAnimRef.current) cancelAnimationFrame(micAnimRef.current);
+    micAnimRef.current = null;
+    micStreamRef.current?.getTracks().forEach((t) => t.stop());
+    micStreamRef.current = null;
+    if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+      audioCtxRef.current.close().catch(() => {});
+    }
+    audioCtxRef.current = null;
+    setMicLevel(0);
+    setIsListening(false);
+    setInterimText("");
+  };
+
   const stopAllMedia = () => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
-    recognitionRef.current?.stop();
+    stopMicResources();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setCameraOn(false);
     setIsSpeaking(false);
-    setIsListening(false);
   };
 
   const toggleCamera = async () => {
@@ -338,11 +379,17 @@ export default function InterviewPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       streamRef.current = stream;
       setCameraOn(true);
-      setTimeout(() => {
-        if (videoRef.current) videoRef.current.srcObject = stream;
-      }, 50);
-    } catch {
-      showToast("Camera access denied or unavailable. Continuing with audio/text.", "warning");
+    } catch (err) {
+      const e = err as { name?: string; message?: string };
+      if (e?.name === "NotAllowedError" || e?.name === "PermissionDeniedError") {
+        showToast("Camera permission blocked in this browser. Open http://localhost:3000/dashboard/interview in Chrome/Edge and allow Camera.", "warning");
+      } else if (e?.name === "NotFoundError") {
+        showToast("No camera hardware detected on this device.", "warning");
+      } else if (e?.name === "NotReadableError") {
+        showToast("Camera is busy in another app. Close other camera apps and try again.", "warning");
+      } else {
+        showToast(`Camera unavailable (${e?.name || "Unknown"}).`, "warning");
+      }
     }
   };
 
@@ -364,59 +411,107 @@ export default function InterviewPage() {
     setIsSpeaking(false);
   };
 
-  const toggleListening = () => {
+  const toggleListening = async () => {
     if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      setInterimText("");
+      stopMicResources();
       return;
     }
 
+    stopSpeaking();
+
+    // 1. Explicitly request real system microphone via getUserMedia so Windows/Browser mic turns ON
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showToast("Microphone API unavailable in this browser.", "error");
+        return;
+      }
+      const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      micStreamRef.current = micStream;
+      setIsListening(true);
+      lastActivityRef.current = Date.now();
+
+      // Live audio level meter so user sees system mic capturing sound
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+        const src = ctx.createMediaStreamSource(micStream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        const updateMeter = () => {
+          if (!micStreamRef.current) return;
+          analyser.getByteFrequencyData(buf);
+          const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+          setMicLevel(Math.min(100, Math.round((avg / 90) * 100)));
+          micAnimRef.current = requestAnimationFrame(updateMeter);
+        };
+        updateMeter();
+      }
+    } catch (err) {
+      const e = err as { name?: string };
+      if (e?.name === "NotAllowedError" || e?.name === "PermissionDeniedError") {
+        showToast("Microphone permission blocked in this browser. Open http://localhost:3000/dashboard/interview in Chrome/Edge and allow Microphone.", "error");
+      } else if (e?.name === "NotFoundError") {
+        showToast("No microphone device found on this PC.", "error");
+      } else {
+        showToast(`Microphone unavailable (${e?.name || "Error"}).`, "error");
+      }
+      return;
+    }
+
+    // 2. Start SpeechRecognition for live voice-to-text transcription
     const w = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      showToast("Voice dictation is not supported in this browser. Please type your answer or use Chrome/Edge.", "warning");
+      showToast("System mic is ON, but speech-to-text is only supported in Chrome/Edge. You can also type below.", "warning");
       return;
     }
 
-    stopSpeaking();
-    const rec = new SpeechRec();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = "en-US";
+    try {
+      const rec = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-US";
 
-    rec.onresult = (event) => {
-      lastActivityRef.current = Date.now();
-      let finalChunk = "";
-      let interimChunk = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        if (res.isFinal) finalChunk += res[0].transcript + " ";
-        else interimChunk += res[0].transcript;
-      }
-      if (finalChunk) {
-        setAnswerText((prev) => (prev ? `${prev.trimEnd()} ${finalChunk.trim()}` : finalChunk.trim()));
-      }
-      setInterimText(interimChunk);
-    };
+      rec.onresult = (event) => {
+        lastActivityRef.current = Date.now();
+        let finalChunk = "";
+        let interimChunk = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) finalChunk += res[0].transcript + " ";
+          else interimChunk += res[0].transcript;
+        }
+        if (finalChunk) {
+          setAnswerText((prev) => (prev ? `${prev.trimEnd()} ${finalChunk.trim()}` : finalChunk.trim()));
+        }
+        setInterimText(interimChunk);
+      };
 
-    rec.onerror = (ev) => {
-      setIsListening(false);
-      setInterimText("");
-      if (ev.error !== "aborted") showToast(`Microphone error: ${ev.error}`, "error");
-    };
+      rec.onerror = (ev) => {
+        if (ev.error === "not-allowed" || ev.error === "audio-capture") {
+          stopMicResources();
+          showToast(`Microphone error: ${ev.error}`, "error");
+        }
+      };
 
-    rec.onend = () => {
-      setIsListening(false);
-      setInterimText("");
-    };
+      rec.onend = () => {
+        // Keep mic stream alive until user clicks Stop Mic, or restart recognition if still listening
+        if (micStreamRef.current) {
+          try { rec.start(); } catch { }
+        }
+      };
 
-    recognitionRef.current = rec;
-    rec.start();
-    setIsListening(true);
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      showToast("System mic is active. Type your answer if speech transcription is blocked.", "info");
+    }
   };
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -497,16 +592,23 @@ export default function InterviewPage() {
       const evaluated = updated.questions[activeQIndex]?.answer;
       if (evaluated) {
         const missingMsg = evaluated.missingPoints.length > 0
-          ? ` What was missing: ${evaluated.missingPoints.join(", ")}.`
+          ? ` Missing points: ${evaluated.missingPoints.join(", ")}.`
           : "";
         const mistakeMsg = evaluated.mistakes.length > 0
-          ? ` One issue to fix: ${evaluated.mistakes.join(", ")}.`
+          ? ` What went wrong: ${evaluated.mistakes.join(", ")}.`
           : "";
-        const spokenFeedback = `Thanks for your answer. I'd rate this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg}${mistakeMsg} ${evaluated.communicationFeedback}`;
+        const spokenFeedback = evaluated.scoreOutOf10 < 6
+          ? `Not quite right—let me explain. I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${mistakeMsg}${missingMsg} Here is the right way to answer it: ${evaluated.suggestedImprovedAnswer}`
+          : `Good job! I'd rate this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} ${evaluated.communicationFeedback}`;
         pushLog("ai", spokenFeedback);
         speakText(spokenFeedback);
       }
-      showToast("Answer evaluated by Gemini AI!", "success");
+      showToast(
+        evaluated && evaluated.scoreOutOf10 < 6
+          ? "Answer needs correction — AI explanation ready!"
+          : "Answer evaluated by Gemini AI!",
+        evaluated && evaluated.scoreOutOf10 < 6 ? "warning" : "success"
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Evaluation failed", "error");
     } finally {
@@ -913,9 +1015,9 @@ export default function InterviewPage() {
                 {cameraOn ? "Camera ON" : "Camera OFF"}
               </button>
 
-              <button type="button" onClick={toggleListening} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-red-500 bg-red-500/20 text-red-400 animate-pulse" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
+              <button type="button" onClick={toggleListening} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
                 {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                {isListening ? "Stop Mic (Listening...)" : speechSupported ? "Speak Answer (Mic)" : "Mic Unsupported"}
+                {isListening ? `Mic ON (${micLevel}%) — Stop` : speechSupported ? "Speak Answer (Mic)" : "Enable Mic"}
               </button>
 
               <button type="button" onClick={() => { if (voiceEnabled) stopSpeaking(); setVoiceEnabled((v) => !v); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold surface-card">
@@ -944,21 +1046,47 @@ export default function InterviewPage() {
                   </div>
 
                   {q.answer ? (
-                    <div className="space-y-3 p-4 rounded-xl border border-[#06B6D4]/30 bg-[#06B6D4]/5">
-                      <div className="flex flex-wrap gap-4 text-sm font-semibold">
-                        <span className="text-[#7C3AED]">Score: {q.answer.scoreOutOf10}/10</span>
-                        <span className="text-[#10B981]">Technical: {q.answer.technicalScore}%</span>
-                        <span className="text-[#06B6D4]">Communication: {q.answer.communicationScore}%</span>
+                    <div
+                      className={`space-y-3 p-4 rounded-xl border ${
+                        q.answer.scoreOutOf10 < 6
+                          ? "border-amber-500/40 bg-amber-500/5"
+                          : "border-[#06B6D4]/30 bg-[#06B6D4]/5"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-4 text-sm font-semibold">
+                          <span className={q.answer.scoreOutOf10 < 6 ? "text-amber-400" : "text-[#7C3AED]"}>
+                            Score: {q.answer.scoreOutOf10}/10
+                          </span>
+                          <span className="text-[#10B981]">Technical: {q.answer.technicalScore}%</span>
+                          <span className="text-[#06B6D4]">Communication: {q.answer.communicationScore}%</span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                            q.answer.scoreOutOf10 < 6
+                              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                              : "bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/30"
+                          }`}
+                        >
+                          {q.answer.scoreOutOf10 < 6 ? "Needs Correction — AI Explanation" : "Strong Answer ✓"}
+                        </span>
                       </div>
                       <p className="text-xs text-[var(--text-secondary)]"><strong>Your Answer:</strong> {q.answer.userAnswerText}</p>
                       <p className="text-xs text-[var(--text-secondary)]"><strong>Technical Feedback:</strong> {q.answer.technicalFeedback}</p>
                       <p className="text-xs text-[var(--text-secondary)]"><strong>Communication Feedback:</strong> {q.answer.communicationFeedback}</p>
+                      {q.answer.mistakes && q.answer.mistakes.length > 0 && (
+                        <p className="text-xs text-red-400"><strong>What Went Wrong:</strong> {q.answer.mistakes.join(" • ")}</p>
+                      )}
                       {q.answer.missingPoints.length > 0 && (
                         <p className="text-xs text-[#F59E0B]"><strong>Missing Points:</strong> {q.answer.missingPoints.join(" • ")}</p>
                       )}
+                      {q.answer.suggestions && q.answer.suggestions.length > 0 && (
+                        <p className="text-xs text-[var(--text-secondary)]"><strong>How to Improve:</strong> {q.answer.suggestions.join(" • ")}</p>
+                      )}
                       <div className="p-3 rounded-lg bg-[var(--bg-secondary)] text-xs">
                         <strong className="text-[#06B6D4] flex items-center gap-1 mb-1">
-                          <Sparkles className="w-3.5 h-3.5" /> Improved Sample Answer
+                          <Sparkles className="w-3.5 h-3.5" />{" "}
+                          {q.answer.scoreOutOf10 < 6 ? "Correct Explanation & Sample Answer" : "Improved Sample Answer"}
                         </strong>
                         {q.answer.suggestedImprovedAnswer}
                       </div>
@@ -991,7 +1119,7 @@ export default function InterviewPage() {
                         <button disabled={activeQIndex === 0} onClick={() => selectQuestion(activeQIndex - 1)} className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[var(--border-color)] text-xs disabled:opacity-40">
                           <ArrowLeft className="w-3.5 h-3.5" /> Previous
                         </button>
-                        <button disabled={loading || answerText.trim().length < 5} onClick={submitAnswer} className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white text-sm font-semibold">
+                        <button disabled={loading || answerText.trim().length < 2} onClick={submitAnswer} className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white text-sm font-semibold">
                           {loading ? "Evaluating..." : "Submit Answer"}
                         </button>
                       </div>

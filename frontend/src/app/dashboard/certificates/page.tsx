@@ -4,9 +4,10 @@ import React, { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/DashboardShell";
 import { EmptyState, LoadingSkeleton } from "@/components/UIHelpers";
 import { QyntraLogo } from "@/components/QyntraLogo";
-import { apiDownload, apiFetch } from "@/lib/api";
+import { API_BASE, apiDownload, apiFetch } from "@/lib/api";
 import { useToast } from "@/context/Providers";
-import { Award, Calendar, CheckCircle2, Download, ShieldCheck, Trophy, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { Award, Briefcase, Calendar, CheckCircle2, Download, ShieldCheck, Trophy, TrendingUp } from "lucide-react";
 
 interface Certificate {
   id: string;
@@ -25,7 +26,15 @@ export default function CertificatesPage() {
 
   useEffect(() => {
     apiFetch<Certificate[]>("/api/certificates")
-      .then(setCerts)
+      .then((all) =>
+        setCerts(
+          all.filter(
+            (c) =>
+              !c.certificateNumber.startsWith("QYN-INT-") &&
+              !c.title.toLowerCase().includes("internship")
+          )
+        )
+      )
       .catch((e) => showToast(e.message, "error"))
       .finally(() => setLoading(false));
   }, [showToast]);
@@ -33,13 +42,19 @@ export default function CertificatesPage() {
   return (
     <DashboardShell>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">My Verified Certificates</h1>
             <p className="text-sm text-[var(--text-secondary)]">
-              Earned automatically upon passing assessments or completing 100% of a course.
+              Earned automatically upon passing assessments, completing courses, or finishing a virtual internship.
             </p>
           </div>
+          <Link
+            href="/dashboard/internships"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C3AED]/15 text-[#7C3AED] border border-[#7C3AED]/30 hover:bg-[#7C3AED]/25 text-xs font-semibold"
+          >
+            <Briefcase className="w-3.5 h-3.5" /> 3–12 Month Internships →
+          </Link>
         </div>
 
         {loading ? (
@@ -61,7 +76,7 @@ export default function CertificatesPage() {
                       {/* Decorative Top-Left Navy/Gold Accent */}
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="bg-[#0B1B3B] text-white px-4 py-2.5 rounded-xl border border-[#D4AF37]/60 shadow-md">
-                          <QyntraLogo size="sm" showTagline />
+                          <QyntraLogo size="sm" showTagline inverted />
                         </div>
 
                         <div className="bg-[#0B1B3B] text-white px-4 py-2 rounded-xl border-2 border-[#D4AF37] flex items-center gap-2 shadow-md">
@@ -103,55 +118,66 @@ export default function CertificatesPage() {
                         </p>
                       </div>
 
-                      {/* 3-Column Metrics */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 pt-6 border-t border-[#CBD5E1]/70 text-center">
+                      {/* 3-Column Structured Record Box */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-7 p-4 rounded-xl bg-white border border-[#CBD5E1] text-center shadow-sm">
                         <div className="flex flex-col items-center">
-                          <div className="flex items-center gap-1.5 text-xs text-[#64748B] font-semibold">
-                            <Trophy className="w-4 h-4 text-[#7C3AED]" /> Score
+                          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#64748B] font-bold">
+                            <Trophy className="w-3.5 h-3.5 text-[#7C3AED]" /> Score Achieved
                           </div>
-                          <div className="text-xl font-bold text-[#7C3AED] mt-0.5">{c.score.toFixed(1)}%</div>
+                          <div className="text-xl font-bold text-[#7C3AED] mt-1">{c.score.toFixed(1)}%</div>
                         </div>
 
                         <div className="flex flex-col items-center">
-                          <div className="flex items-center gap-1.5 text-xs text-[#64748B] font-semibold">
-                            <Calendar className="w-4 h-4 text-[#0B1B3B]" /> Completion Date
+                          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#64748B] font-bold">
+                            <Calendar className="w-3.5 h-3.5 text-[#0B1B3B]" /> Completion Date
                           </div>
-                          <div className="text-sm font-bold text-[#0B1B3B] mt-1">
+                          <div className="text-sm font-bold text-[#0B1B3B] mt-1.5">
                             {new Date(c.issuedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
                           </div>
                         </div>
 
                         <div className="flex flex-col items-center">
-                          <div className="flex items-center gap-1.5 text-xs text-[#64748B] font-semibold">
-                            <TrendingUp className="w-4 h-4 text-[#0B1B3B]" /> Performance Level
+                          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#64748B] font-bold">
+                            <TrendingUp className="w-3.5 h-3.5 text-[#10B981]" /> Performance Level
                           </div>
-                          <span className="mt-1 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#06B6D4] text-white text-xs font-bold">
+                          <span className="mt-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#7C3AED] to-[#06B6D4] text-white text-xs font-bold">
                             {perfLabel}
                           </span>
                         </div>
                       </div>
 
-                      {/* Bottom Row: Verify + Motto + Signature */}
-                      <div className="mt-8 pt-5 border-t border-[#CBD5E1]/70 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <div className="flex items-center gap-2 text-left">
-                          <ShieldCheck className="w-5 h-5 text-[#1E3A8A]" />
+                      {/* Bottom Row: QR Card + Gold Seal + Signature */}
+                      <div className="mt-7 pt-5 border-t border-[#CBD5E1]/70 flex flex-col sm:flex-row items-center justify-between gap-6">
+                        <div className="bg-[#F1F5F9] border border-[#CBD5E1] rounded-xl p-3 flex items-center gap-3 text-left">
+                          <img
+                            src={`${API_BASE}/api/certificates/qr/${encodeURIComponent(c.verificationCode)}`}
+                            alt="Scan QR to verify certificate"
+                            className="w-16 h-16 rounded-lg bg-white p-1 border border-[#CBD5E1] shrink-0"
+                          />
                           <div>
-                            <div className="text-[11px] font-bold text-[#0B1B3B]">Verify Certificate</div>
-                            <div className="text-[11px] font-mono font-semibold text-[#06B6D4]">{c.verificationCode}</div>
+                            <div className="text-[10px] uppercase tracking-wider text-[#64748B] font-semibold">
+                              Scan QR to Verify
+                            </div>
+                            <div className="text-xs font-mono font-bold text-[#0284C7] mt-0.5">{c.verificationCode}</div>
+                            <div className="text-[10px] text-[#64748B]">qyntra.ai/verify-certificate</div>
                           </div>
                         </div>
 
-                        <div className="bg-[#0B1B3B] border-2 border-[#D4AF37] px-5 py-1.5 rounded-xl text-center">
-                          <div className="text-[11px] font-bold text-white">Keep Learning.</div>
-                          <div className="text-[11px] font-bold text-[#D4AF37]">Achieve More.</div>
+                        <div className="w-20 h-20 rounded-full border-4 border-[#D4AF37] bg-[#0B1B3B] text-[#D4AF37] flex flex-col items-center justify-center shadow-lg shrink-0">
+                          <ShieldCheck className="w-6 h-6" />
+                          <span className="text-[8px] font-bold tracking-wider uppercase mt-0.5">Verified</span>
                         </div>
 
                         <div className="text-center sm:text-right">
-                          <div className="font-serif italic text-xl font-bold text-[#0B1B3B] border-b border-[#0B1B3B] px-3 pb-0.5">
-                            Himanshu Kumar Singh
-                          </div>
-                          <div className="text-[10px] font-semibold text-[#475569] mt-1">
-                            Founder & Lead Architect · QYNTRA AI
+                          <img
+                            src="/signature.png"
+                            alt="Himanshu Kumar Singh Signature"
+                            className="h-10 sm:h-12 w-auto object-contain mx-auto sm:ml-auto sm:mr-0 mb-1"
+                          />
+                          <div className="w-44 h-[1.5px] bg-[#0B1B3B] mx-auto sm:ml-auto sm:mr-0" />
+                          <div className="text-xs font-bold text-[#0B1B3B] mt-1">Himanshu Kumar Singh</div>
+                          <div className="text-[10px] font-semibold text-[#475569]">
+                            CEO and Founder, QYNTRA AI
                           </div>
                         </div>
                       </div>

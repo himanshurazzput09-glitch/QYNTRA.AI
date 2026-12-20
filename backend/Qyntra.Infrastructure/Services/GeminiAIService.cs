@@ -43,7 +43,7 @@ public class GeminiAIService : IGeminiAIService
             },
             generationConfig = new
             {
-                temperature = 0.4,
+                temperature = 0.85,
                 responseMimeType = "application/json"
             }
         };
@@ -77,7 +77,9 @@ public class GeminiAIService : IGeminiAIService
     public async Task<List<(string QuestionText, QuestionType Type, string Topic, string Explanation, List<(string Text, bool IsCorrect)> Options, string? CorrectShortAnswer)>> GenerateAssessmentQuestionsAsync(
         string skillName, DifficultyLevel difficulty, int count)
     {
-        var prompt = $@"Generate {count} technical assessment questions for skill '{skillName}' at '{difficulty}' difficulty.
+        var nonce = Guid.NewGuid().ToString("N")[..8];
+        var prompt = $@"Generate {count} fresh, unique, non-repeated technical assessment questions for skill '{skillName}' at '{difficulty}' difficulty (Session seed: {nonce}).
+Vary the subtopics, scenarios, and phrasing so each test run feels brand new.
 Return a JSON array of objects with fields:
 questionText (string), type ('MultipleChoice' | 'TrueFalse' | 'ShortAnswer'), topic (string), explanation (string),
 options (array of {{ text: string, isCorrect: boolean }} - empty for ShortAnswer), correctShortAnswer (string or null).";
@@ -106,40 +108,90 @@ options (array of {{ text: string, isCorrect: boolean }} - empty for ShortAnswer
             }
         }
 
-        // Deterministic fallback questions
-        var list = new List<(string, QuestionType, string, string, List<(string, bool)>, string?)>
+        // Diverse fallback pool shuffled per session so repeated attempts get different questions & option order
+        var pool = new List<(string QuestionText, QuestionType Type, string Topic, string Explanation, List<(string Text, bool IsCorrect)> Options, string? CorrectShortAnswer)>
         {
-            ($"Which architectural practice is most critical when scaling {skillName} applications at the {difficulty} level?",
+            ($"Which practice is most critical when scaling {skillName} workflows at the {difficulty} level?",
                 QuestionType.MultipleChoice, $"{skillName} Architecture",
-                $"Separation of concerns, clear interfaces, and automated testing keep {skillName} codebases maintainable at scale.",
+                $"Separation of concerns, clear interfaces, and automated checks keep {skillName} systems reliable at scale.",
                 new List<(string, bool)>
                 {
-                    ("Modular separation of concerns and automated testing", true),
-                    ("Putting all business logic in a single global file", false),
+                    ("Modular separation of concerns and automated validation", true),
+                    ("Putting all logic into a single monolithic script", false),
                     ("Disabling error handling in production", false),
-                    ("Hardcoding environment secrets in source control", false)
+                    ("Hardcoding credentials directly in source files", false)
                 }, null),
-            ($"In {skillName}, writing idempotent and deterministic functions simplifies debugging and concurrency.",
+            ($"In {skillName}, documenting assumptions and edge cases helps prevent silent regressions during team handoffs.",
                 QuestionType.TrueFalse, $"{skillName} Best Practices",
-                "Pure or idempotent operations reduce side effects and make concurrent execution predictable.",
+                "Explicit edge-case documentation and automated checks make behavior predictable across teams.",
                 new List<(string, bool)> { ("True", true), ("False", false) }, null),
-            ($"What is a primary benefit of profiling and benchmarking {skillName} code before optimizing?",
-                QuestionType.MultipleChoice, "Performance",
-                "Measuring bottlenecks first prevents premature optimization and focuses effort on real hot paths.",
+            ($"What is the main benefit of measuring baselines before optimizing a {skillName} process?",
+                QuestionType.MultipleChoice, "Performance & Metrics",
+                "Measuring baselines first focuses effort on real bottlenecks instead of guesswork.",
                 new List<(string, bool)>
                 {
-                    ("It identifies actual bottlenecks using data rather than guesswork", true),
+                    ("It identifies actual bottlenecks using objective data", true),
                     ("It eliminates the need for version control", false),
-                    ("It doubles memory usage intentionally", false),
-                    ("It skips type checking", false)
+                    ("It intentionally doubles resource consumption", false),
+                    ("It removes all validation checks", false)
                 }, null),
-            ($"Briefly explain why input validation at system boundaries is essential in {skillName}.",
-                QuestionType.ShortAnswer, "Security & Reliability",
-                "Validating at boundaries prevents injection attacks, malformed state, and cascading failures.",
-                new List<(string, bool)>(), "Prevents invalid data, security vulnerabilities, and runtime failures")
+            ($"Briefly explain why validating inputs and assumptions at boundaries is essential in {skillName}.",
+                QuestionType.ShortAnswer, "Reliability & Security",
+                "Boundary validation prevents malformed data, security vulnerabilities, and cascading failures.",
+                new List<(string, bool)>(), "Prevents invalid data, security risks, and cascading failures"),
+            ($"When troubleshooting a sudden failure in a {skillName} deliverable, what should be your first step?",
+                QuestionType.MultipleChoice, "Debugging & Root Cause",
+                "Reproducing the issue with logs/metrics isolates root cause before applying a fix.",
+                new List<(string, bool)>
+                {
+                    ("Reproduce the issue and inspect logs/metrics to isolate root cause", true),
+                    ("Randomly rewrite unrelated modules until it disappears", false),
+                    ("Delete monitoring alerts so the error stops showing", false),
+                    ("Skip testing and deploy directly to production", false)
+                }, null),
+            ($"Small, incremental changes with peer review reduce deployment risk in {skillName} projects.",
+                QuestionType.TrueFalse, "Quality Assurance",
+                "Incremental rollouts and reviews catch defects early and make rollbacks safe.",
+                new List<(string, bool)> { ("True", true), ("False", false) }, null),
+            ($"Which approach best ensures long-term maintainability for a {difficulty} {skillName} solution?",
+                QuestionType.MultipleChoice, "Maintainability",
+                "Clear naming, modular components, and regression tests lower long-term maintenance cost.",
+                new List<(string, bool)>
+                {
+                    ("Clean modular structure paired with regression tests", true),
+                    ("Duplicating logic across every file", false),
+                    ("Avoiding documentation and comments completely", false),
+                    ("Ignoring edge-case inputs", false)
+                }, null),
+            ($"In {skillName}, relying solely on manual spot-checks is sufficient for high-stakes production releases.",
+                QuestionType.TrueFalse, "Testing Strategy",
+                "Automated repeatable checks catch regressions far more reliably than manual checks alone.",
+                new List<(string, bool)> { ("True", false), ("False", true) }, null),
+            ($"What key trade-off should a {difficulty} practitioner evaluate when choosing between simplicity and complexity in {skillName}?",
+                QuestionType.MultipleChoice, "Design Trade-Offs",
+                "Simpler solutions are easier to debug and onboard, whereas extra complexity must justify measurable gains.",
+                new List<(string, bool)>
+                {
+                    ("Whether added complexity delivers measurable value over a simpler design", true),
+                    ("How many unused dependencies can be added", false),
+                    ("Whether to disable backups", false),
+                    ("How to hide error messages from logs", false)
+                }, null),
+            ($"Name one concrete metric you would track to verify success in a {skillName} project.",
+                QuestionType.ShortAnswer, "Outcome Measurement",
+                "Tracking accuracy, latency, conversion rate, error rate, or turnaround time proves real impact.",
+                new List<(string, bool)>(), "Error rate, latency, accuracy, or turnaround time")
         };
 
-        return list.Take(Math.Clamp(count, 1, list.Count)).ToList();
+        var shuffled = pool.OrderBy(_ => Random.Shared.Next()).Take(Math.Clamp(count, 1, pool.Count)).ToList();
+        return shuffled.Select(q => (
+            q.QuestionText,
+            q.Type,
+            q.Topic,
+            q.Explanation,
+            q.Type == QuestionType.MultipleChoice ? q.Options.OrderBy(_ => Random.Shared.Next()).ToList() : q.Options,
+            q.CorrectShortAnswer
+        )).ToList();
     }
 
     public async Task<AIWeaknessAnalysisDto> AnalyzeAssessmentPerformanceAsync(
@@ -533,12 +585,16 @@ Return JSON array of {{ ""questionText"": string, ""expectedKeyPoints"": string,
         var s2 = extracted.ElementAtOrDefault(1) ?? (string.IsNullOrWhiteSpace(specificSkills) ? roleLabel : specificSkills.Split(',')[0].Trim());
         var s3 = extracted.ElementAtOrDefault(2) ?? category;
 
-        var bank = new List<(string QuestionText, string ExpectedKeyPoints, string TopicTag)>
-        {
-            (hasResume
+        var introQuestion = (
+            hasResume
                 ? $"Welcome to the video call! I've reviewed your resume for the {roleLabel} role. Could you introduce yourself and walk me through your background and key projects?"
                 : $"Welcome to the video call! Let's start with your introduction—tell me about your background and why you are targeting the {roleLabel} role ({experienceLevel}).",
-                "Clear introduction, relevant background, key achievements, and alignment with the role.", "Introduction"),
+            "Clear introduction, relevant background, key achievements, and alignment with the role.",
+            "Introduction"
+        );
+
+        var followUpBank = new List<(string QuestionText, string ExpectedKeyPoints, string TopicTag)>
+        {
             (hasJd
                 ? $"Based on the job description, {s1} is a core requirement for this {roleLabel} position. How have you applied {s1} in a real-world scenario, and what measurable impact did it have?"
                 : $"Looking at the {roleLabel} role at {difficulty} level, walk me through how you architect or execute a real-world deliverable using {s1}.",
@@ -552,21 +608,21 @@ Return JSON array of {{ ""questionText"": string, ""expectedKeyPoints"": string,
             ($"If you were given a legacy or messy {s1} workflow on day one as a {roleLabel}, how would you audit, stabilize, and improve it?",
                 "Structured auditing, incremental refactoring, metrics, and risk mitigation.", s1),
             ($"How do you stay current with evolving tools and security/compliance standards in {category}?",
-                "Continuous learning, security mindset, and practical adoption.", "Growth & Standards")
+                "Continuous learning, security mindset, and practical adoption.", "Growth & Standards"),
+            ($"Tell me about a time a {s2} approach failed or underperformed in your work as a {roleLabel}. How did you diagnose it and what did you change?",
+                "Ownership, root-cause diagnosis, corrective action, and lessons learned.", s2),
+            ($"If requirements suddenly changed mid-sprint for a {roleLabel} deliverable involving {s1}, how would you re-prioritize and communicate risk?",
+                "Adaptability, scope trade-offs, stakeholder communication, and delivery focus.", "Adaptability")
         };
 
-        var result = new List<(string, string, string)>();
-        for (int i = 0; i < count; i++)
+        var shuffledFollowUps = followUpBank.OrderBy(_ => Random.Shared.Next()).ToList();
+        var result = new List<(string, string, string)> { introQuestion };
+        for (int i = 1; i < count; i++)
         {
-            var template = bank[i % bank.Count];
-            if (i >= bank.Count)
-            {
-                result.Add(($"Follow-up #{i + 1} ({roleLabel} · {difficulty}): Dive deeper into {s2}—how would you handle scale, edge cases, or stakeholder constraints?", template.ExpectedKeyPoints, s2));
-            }
+            if (i - 1 < shuffledFollowUps.Count)
+                result.Add(shuffledFollowUps[i - 1]);
             else
-            {
-                result.Add(template);
-            }
+                result.Add(($"Follow-up #{i + 1} ({roleLabel} · {difficulty}): Dive deeper into {s2}—how would you handle scale, edge cases, or stakeholder constraints?", $"Deep-dive on {s2}, scalability, and constraints.", s2));
         }
         return result;
     }
@@ -575,10 +631,13 @@ Return JSON array of {{ ""questionText"": string, ""expectedKeyPoints"": string,
         string category, string jobRole, string difficulty, string questionText, string expectedKeyPoints, string userAnswer)
     {
         var roleLabel = string.IsNullOrWhiteSpace(jobRole) ? category : jobRole;
-        var prompt = $@"Evaluate this {difficulty} {roleLabel} ({category}) interview answer.
+        var prompt = $@"You are a senior human interviewer conducting a live {difficulty} {roleLabel} ({category}) video interview.
 Question: {questionText}
 Expected key points: {expectedKeyPoints}
 Candidate answer: {userAnswer}
+Be strict, honest, and helpful like a real interviewer:
+- If the answer is wrong, off-topic, gibberish, or 'I don't know', score it low (0 to 4 out of 10), clearly explain WHY it is wrong or incomplete in technicalFeedback, list concrete mistakes and missingPoints, and teach the candidate the correct explanation in suggestedImprovedAnswer.
+- If it is an introduction question, evaluate clarity, background, key projects/skills, and alignment with {roleLabel}.
 Return JSON: {{ ""scoreOutOf10"": number (0-10), ""technicalScore"": number (0-100), ""communicationScore"": number (0-100), ""overallScore"": number (0-100), ""technicalFeedback"": string, ""communicationFeedback"": string, ""missingPoints"": string[], ""mistakes"": string[], ""suggestions"": string[], ""suggestedImprovedAnswer"": string }}";
 
         var raw = await CallGeminiAsync(prompt);
@@ -593,26 +652,201 @@ Return JSON: {{ ""scoreOutOf10"": number (0-10), ""technicalScore"": number (0-1
             catch { /* fallback below */ }
         }
 
-        var wordCount = userAnswer.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-        var techScore = Math.Min(95, 56 + Math.Min(34, wordCount * 0.85));
-        var commScore = wordCount >= 22 ? 85 : 68;
+        return EvaluateInterviewAnswerFallback(roleLabel, questionText, expectedKeyPoints, userAnswer);
+    }
+
+    private static InterviewAnswerDto EvaluateInterviewAnswerFallback(
+        string roleLabel, string questionText, string expectedKeyPoints, string userAnswer)
+    {
+        var normalized = (userAnswer ?? string.Empty).Trim();
+        var lower = normalized.ToLowerInvariant();
+        var words = normalized.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        var wordCount = words.Length;
+        var uniqueWordRatio = wordCount > 0 ? (double)words.Select(w => w.ToLowerInvariant()).Distinct().Count() / wordCount : 0;
+
+        var nonAnswerPhrases = new[]
+        {
+            "don't know", "dont know", "do not know", "no idea", "not sure", "skip", "pass",
+            "nothing", "forgot", "can't remember", "cant remember", "pata nahi", "nahi pata", "nhi pata", "kuch nahi", "idk"
+        };
+        var isExplicitNonAnswer = nonAnswerPhrases.Any(p => lower.Contains(p)) && wordCount <= 18;
+        var isTooShort = wordCount < 5;
+        var isGibberish = wordCount >= 4 && (uniqueWordRatio < 0.35 || words.Count(w => w.Length >= 3 && !w.Any(c => "aeiouAEIOU".Contains(c))) > wordCount * 0.6);
+
+        var isIntroQuestion = questionText.Contains("introduce yourself", StringComparison.OrdinalIgnoreCase)
+            || questionText.Contains("your introduction", StringComparison.OrdinalIgnoreCase)
+            || expectedKeyPoints.Contains("Clear introduction", StringComparison.OrdinalIgnoreCase);
+
+        if (isExplicitNonAnswer || isTooShort || isGibberish)
+        {
+            var reason = isExplicitNonAnswer
+                ? "You indicated you weren't sure about this question."
+                : isGibberish
+                    ? "Your response did not form a coherent technical or structured answer."
+                    : "Your answer is far too brief to evaluate your understanding.";
+
+            var modelExplanation = isIntroQuestion
+                ? $"A strong introduction for {roleLabel} follows a simple 3-part structure: (1) Who you are and your current background/education, (2) 1–2 key projects or skills relevant to {roleLabel} with real impact, and (3) Why you are excited about this {roleLabel} role."
+                : $"Here is how to answer this clearly for {roleLabel}: Focus on {expectedKeyPoints.TrimEnd('.')}. Start by explaining the core concept in one sentence, then give one concrete example from a project or real workflow, and finish with the measurable outcome or trade-off.";
+
+            return new InterviewAnswerDto(
+                userAnswer ?? string.Empty,
+                isExplicitNonAnswer ? 2.0 : 1.5,
+                isExplicitNonAnswer ? 20 : 15,
+                isTooShort ? 30 : 35,
+                isExplicitNonAnswer ? 25 : 22,
+                $"Not quite—{reason} What the interviewer is looking for here is: {expectedKeyPoints}",
+                "Try speaking in 3–5 clear sentences even if you only know part of the concept—explain your thought process step by step.",
+                expectedKeyPoints.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(4).ToList(),
+                new List<string>
+                {
+                    reason,
+                    isIntroQuestion ? "Missing background, skills, and role motivation" : $"Did not address core concepts ({expectedKeyPoints})"
+                },
+                new List<string>
+                {
+                    isIntroQuestion ? "Structure your intro as: Present → Past Projects → Future Goal" : "Define the core concept first, then share one real example",
+                    "Never leave an answer blank—walk through how you would investigate or solve it"
+                },
+                modelExplanation
+            );
+        }
+
+        if (isIntroQuestion)
+        {
+            var introSignals = new[]
+            {
+                "name", "i am", "i'm", "myself", "experience", "year", "years", "project", "projects",
+                "built", "worked", "work", "student", "studying", "graduate", "degree", "college",
+                "developer", "engineer", "analyst", "designer", "manager", "intern", "skill", "skills",
+                "background", "role", "looking", "passion", "interested", "company"
+            };
+            var matchedIntro = introSignals.Count(s => lower.Contains(s));
+            var hasGoodLength = wordCount >= 18;
+
+            if (matchedIntro < 2 || wordCount < 10)
+            {
+                return new InterviewAnswerDto(
+                    userAnswer ?? string.Empty,
+                    4.2,
+                    42,
+                    wordCount >= 12 ? 55 : 40,
+                    44,
+                    $"Your introduction was too brief or off-track for a {roleLabel} interview. A real interviewer expects to hear your background, key skills/projects, and why you fit {roleLabel}.",
+                    "Keep your tone confident and structured—aim for 45 to 60 seconds (about 4–6 sentences).",
+                    new List<string> { "Current background or education", $"Relevant {roleLabel} skills or projects", "Why you are targeting this role" },
+                    new List<string> { "Introduction lacks concrete project or skill highlights" },
+                    new List<string> { "Use Present → Past → Future formula", "Mention at least one specific project and its outcome" },
+                    $"Hi, I'm a {roleLabel} candidate with hands-on experience in core tools and real-world projects. Recently, I built a project where I applied problem-solving and clean engineering practices to deliver measurable results, and I'm excited to bring that same ownership to this {roleLabel} role."
+                );
+            }
+
+            var introScore = Math.Min(92, 62 + matchedIntro * 4.5 + (hasGoodLength ? 10 : 0));
+            var introComm = wordCount >= 22 ? 86 : 74;
+            var introOverall = Math.Round((introScore + introComm) / 2, 1);
+            return new InterviewAnswerDto(
+                userAnswer ?? string.Empty,
+                Math.Round(introOverall / 10.0, 1),
+                Math.Round(introScore, 1),
+                introComm,
+                introOverall,
+                $"Good introduction! You shared relevant context for the {roleLabel} role. To make it even stronger, tie one specific project metric directly to the role.",
+                "Clear, natural introduction with good structure.",
+                hasGoodLength ? new List<string>() : new List<string> { "Add 1 measurable project outcome" },
+                new List<string>(),
+                new List<string> { "Quantify your top project achievement in one crisp sentence" },
+                $"Great foundation—keep your intro under 60 seconds and highlight your strongest {roleLabel} project right after your background."
+            );
+        }
+
+        // Technical / Scenario evaluation: check keyword overlap against expectedKeyPoints + questionText + roleLabel
+        var stopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "the", "and", "for", "with", "that", "this", "from", "your", "have", "what", "how", "when", "where",
+            "would", "could", "should", "into", "about", "role", "level", "scenario", "based", "using", "work",
+            "working", "explain", "walk", "through", "tell", "imagine", "given", "core", "real", "world", "are", "you"
+        };
+
+        var expectedTokens = $"{expectedKeyPoints} {questionText} {roleLabel}"
+            .ToLowerInvariant()
+            .Split(new[] { ' ', ',', '.', ':', ';', '/', '(', ')', '-', '—', '?' }, StringSplitOptions.RemoveEmptyEntries)
+            .Where(t => t.Length >= 3 && !stopWords.Contains(t))
+            .Distinct()
+            .ToList();
+
+        var reasoningTokens = new[]
+        {
+            "because", "example", "project", "measure", "metric", "test", "debug", "validate", "performance",
+            "scale", "trade-off", "tradeoff", "optimize", "issue", "error", "data", "system", "design", "team",
+            "stakeholder", "result", "impact", "first", "then", "finally", "monitor", "security", "quality", "clean"
+        };
+
+        var matchedExpected = expectedTokens.Count(t => lower.Contains(t));
+        var matchedReasoning = reasoningTokens.Count(t => lower.Contains(t));
+        var expectedRatio = expectedTokens.Count > 0 ? (double)matchedExpected / Math.Min(8, expectedTokens.Count) : 0;
+
+        // If the answer has almost zero relevance to the question/expected points, mark it as wrong/off-topic!
+        if (matchedExpected == 0 && matchedReasoning <= 1)
+        {
+            return new InterviewAnswerDto(
+                userAnswer ?? string.Empty,
+                3.2,
+                30,
+                wordCount >= 15 ? 54 : 42,
+                36,
+                $"This answer appears off-topic or misses the core concepts for {roleLabel}. You did not cover key points such as: {expectedKeyPoints}",
+                "Make sure your response directly answers the question before adding general commentary.",
+                expectedKeyPoints.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(4).ToList(),
+                new List<string>
+                {
+                    "Answer does not address the asked question or domain concepts",
+                    $"Missing explanation of {expectedKeyPoints}"
+                },
+                new List<string>
+                {
+                    "Re-read the key terms in the question and address them directly",
+                    "Use concrete technical steps and a real example"
+                },
+                $"A strong answer for {roleLabel} should directly address {expectedKeyPoints.ToLowerInvariant().TrimEnd('.')}. For example: first explain how you analyze the problem and verify assumptions, then describe the concrete implementation or workflow you use, and finish with how you validate quality and measure impact."
+            );
+        }
+
+        if (expectedRatio < 0.25 && wordCount < 20)
+        {
+            return new InterviewAnswerDto(
+                userAnswer ?? string.Empty,
+                4.8,
+                46,
+                60,
+                50,
+                $"Partially relevant, but too shallow for a {roleLabel} interview. You touched on the topic briefly without explaining: {expectedKeyPoints}",
+                "Expand your answer with concrete steps, trade-offs, and a real example.",
+                expectedKeyPoints.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToList(),
+                new List<string> { "Insufficient depth—missing concrete implementation details or trade-offs" },
+                new List<string> { "Use the STAR method (Situation, Task, Action, Result)", "Explain WHY you chose your approach" },
+                $"To strengthen this answer as a {roleLabel}, explicitly cover {expectedKeyPoints.ToLowerInvariant().TrimEnd('.')}: start with the baseline or constraint, explain the exact technique or architecture you applied, and share the measurable result."
+            );
+        }
+
+        var techScore = Math.Min(95, 58 + expectedRatio * 24 + Math.Min(12, matchedReasoning * 3) + Math.Min(8, wordCount * 0.2));
+        var commScore = wordCount >= 22 ? 85 : 70;
         var overall = Math.Round((techScore + commScore) / 2, 1);
         var outOf10 = Math.Round(overall / 10.0, 1);
 
         return new InterviewAnswerDto(
-            userAnswer,
+            userAnswer ?? string.Empty,
             outOf10,
             Math.Round(techScore, 1),
             commScore,
             overall,
-            $"Solid response for {roleLabel}. Ensure you explicitly cover: {expectedKeyPoints}",
+            $"Good response for {roleLabel}! You addressed relevant concepts. To score 9+/10, also weave in: {expectedKeyPoints}",
             wordCount >= 22
                 ? "Clear structure, confident pacing, and good level of detail."
                 : "Try expanding with a concrete project example and measurable outcome (aim for 3–5 sentences).",
-            wordCount < 25 ? new List<string> { "Concrete project metric or outcome", $"Explicit mention of {expectedKeyPoints}" } : new List<string>(),
-            wordCount < 10 ? new List<string> { "Answer is too brief for a senior/production bar" } : new List<string>(),
+            wordCount < 25 ? new List<string> { "Concrete project metric or outcome", $"Deeper coverage of {expectedKeyPoints}" } : new List<string>(),
+            new List<string>(),
             new List<string> { "Use the STAR method (Situation, Task, Action, Result)", "Highlight trade-offs you considered" },
-            $"In my work as a {roleLabel}, I addressed {expectedKeyPoints.ToLowerInvariant()} by first measuring the baseline, implementing a clean modular solution, and validating the outcome with stakeholders and automated checks."
+            $"In my work as a {roleLabel}, I addressed {expectedKeyPoints.ToLowerInvariant().TrimEnd('.')} by first measuring the baseline, implementing a clean modular solution, and validating the outcome with stakeholders and automated checks."
         );
     }
 
@@ -645,9 +879,229 @@ Return JSON: {{ ""scoreOutOf10"": number (0-10), ""technicalScore"": number (0-1
         ));
     }
 
+    public async Task<GeneratedCodingProblemPayload> GenerateCodingProblemAsync(
+        string topic, string difficulty, IEnumerable<string> existingTitles)
+    {
+        var existingSet = new HashSet<string>(existingTitles, StringComparer.OrdinalIgnoreCase);
+        var avoidList = existingSet.Any() ? string.Join(", ", existingSet.Take(25)) : "none";
+
+        var prompt = $@"Generate a brand-new, unique {difficulty} coding challenge on the topic '{topic}'.
+Do NOT repeat any of these existing problem titles: {avoidList}.
+All test cases must read from standard input (stdin) and print the exact expected result to standard output (stdout).
+Provide 3 test cases and working starter code templates for javascript (Node fs.readFileSync(0, 'utf-8')), python (sys.stdin.read()), and csharp (Console.ReadLine()).
+Return JSON: {{
+  ""title"": string,
+  ""description"": string,
+  ""constraints"": string,
+  ""examples"": [{{ ""input"": string, ""output"": string, ""explanation"": string }}],
+  ""testCases"": [{{ ""input"": string, ""expected"": string }}],
+  ""starterCode"": {{ ""javascript"": string, ""python"": string, ""csharp"": string }}
+}}";
+
+        var raw = await CallGeminiAsync(prompt);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<GeminiCodingProblemResponse>(raw, JsonOpts);
+                if (parsed != null
+                    && !string.IsNullOrWhiteSpace(parsed.Title)
+                    && parsed.TestCases is { Count: >= 2 }
+                    && !existingSet.Contains(parsed.Title.Trim()))
+                {
+                    return new GeneratedCodingProblemPayload(
+                        parsed.Title.Trim(),
+                        parsed.Description,
+                        parsed.Constraints,
+                        JsonSerializer.Serialize(parsed.Examples ?? new List<GeminiCodingExample>()),
+                        JsonSerializer.Serialize(parsed.TestCases),
+                        JsonSerializer.Serialize(parsed.StarterCode ?? new Dictionary<string, string>())
+                    );
+                }
+            }
+            catch { /* fallback below */ }
+        }
+
+        // Deterministic varied fallback pool so every click produces a fresh, skill-relevant problem
+        var bank = GetCodingFallbackBank();
+        var unseen = bank.Where(b => !existingSet.Contains(b.Title)).ToList();
+        var topicTokens = topic.ToLowerInvariant().Split(new[] { ' ', '&', '/', '-', ',' }, StringSplitOptions.RemoveEmptyEntries);
+        var topicMatched = unseen.Where(b =>
+            topicTokens.Any(tok => tok.Length >= 3 && (b.Title.ToLowerInvariant().Contains(tok) || b.Description.ToLowerInvariant().Contains(tok)))).ToList();
+
+        var pool = topicMatched.Count > 0 ? topicMatched : unseen;
+        var chosen = pool.Count > 0
+            ? pool[Random.Shared.Next(pool.Count)]
+            : CreateDynamicParameterizedChallenge(topic, difficulty, existingSet);
+
+        return chosen;
+    }
+
+    private static List<GeneratedCodingProblemPayload> GetCodingFallbackBank() => new()
+    {
+        new(
+            "Maximum Subarray Sum",
+            "Given an integer array `nums` (space-separated on one line), find the contiguous subarray with the largest sum and print that maximum sum.",
+            "1 <= nums.length <= 10^5\n-10^4 <= nums[i] <= 10^4",
+            "[{\"input\":\"nums = [-2,1,-3,4,-1,2,1,-5,4]\",\"output\":\"6\",\"explanation\":\"The subarray [4,-1,2,1] has the largest sum 6.\"}]",
+            "[{\"input\":\"-2 1 -3 4 -1 2 1 -5 4\",\"expected\":\"6\"},{\"input\":\"1\",\"expected\":\"1\"},{\"input\":\"5 4 -1 7 8\",\"expected\":\"23\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst nums = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nlet cur = nums[0], best = nums[0];\\nfor (let i = 1; i < nums.length; i++) {\\n  cur = Math.max(nums[i], cur + nums[i]);\\n  best = Math.max(best, cur);\\n}\\nconsole.log(best);\",\"python\":\"import sys\\nnums = list(map(int, sys.stdin.read().split()))\\ncur = best = nums[0]\\nfor n in nums[1:]:\\n    cur = max(n, cur + n)\\n    best = max(best, cur)\\nprint(best)\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var nums = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    int cur = nums[0], best = nums[0];\\n    for (int i = 1; i < nums.Length; i++) { cur = Math.Max(nums[i], cur + nums[i]); best = Math.Max(best, cur); }\\n    Console.WriteLine(best);\\n  }\\n}\"}"
+        ),
+        new(
+            "Valid Anagram",
+            "Given two strings `s` and `t` on separate lines, print `true` if `t` is an anagram of `s`, and `false` otherwise.",
+            "1 <= s.length, t.length <= 5 * 10^4\ns and t consist of lowercase English letters.",
+            "[{\"input\":\"s = anagram, t = nagaram\",\"output\":\"true\",\"explanation\":\"Both contain the exact same character frequencies.\"}]",
+            "[{\"input\":\"anagram\\nnagaram\",\"expected\":\"true\"},{\"input\":\"rat\\ncar\",\"expected\":\"false\"},{\"input\":\"listen\\nsilent\",\"expected\":\"true\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst [s = '', t = ''] = fs.readFileSync(0, 'utf-8').trim().split(/\\\\r?\\\\n/);\\nconst norm = str => str.split('').sort().join('');\\nconsole.log(norm(s) === norm(t) ? 'true' : 'false');\",\"python\":\"import sys\\nlines = sys.stdin.read().strip().splitlines()\\ns, t = lines[0], lines[1]\\nprint('true' if sorted(s) == sorted(t) else 'false')\",\"csharp\":\"using System;\\nclass Program {\\n  static void Main() {\\n    var a = Console.ReadLine()!.Trim().ToCharArray();\\n    var b = Console.ReadLine()!.Trim().ToCharArray();\\n    Array.Sort(a); Array.Sort(b);\\n    Console.WriteLine(new string(a) == new string(b) ? \\\"true\\\" : \\\"false\\\");\\n  }\\n}\"}"
+        ),
+        new(
+            "Binary Search Target",
+            "Given a sorted space-separated integer array `nums` on line 1 and an integer `target` on line 2, print the 0-based index of `target` or `-1` if it does not exist.",
+            "1 <= nums.length <= 10^4\nAll integers in nums are unique and sorted in ascending order.",
+            "[{\"input\":\"nums = [-1,0,3,5,9,12], target = 9\",\"output\":\"4\",\"explanation\":\"9 exists at index 4.\"}]",
+            "[{\"input\":\"-1 0 3 5 9 12\\n9\",\"expected\":\"4\"},{\"input\":\"-1 0 3 5 9 12\\n2\",\"expected\":\"-1\"},{\"input\":\"5\\n5\",\"expected\":\"0\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst lines = fs.readFileSync(0, 'utf-8').trim().split(/\\\\r?\\\\n/);\\nconst nums = lines[0].split(' ').map(Number);\\nconst target = Number(lines[1]);\\nlet l = 0, r = nums.length - 1, ans = -1;\\nwhile (l <= r) {\\n  const mid = (l + r) >> 1;\\n  if (nums[mid] === target) { ans = mid; break; }\\n  if (nums[mid] < target) l = mid + 1; else r = mid - 1;\\n}\\nconsole.log(ans);\",\"python\":\"import sys\\nlines = sys.stdin.read().strip().splitlines()\\nnums = list(map(int, lines[0].split()))\\ntarget = int(lines[1])\\nl, r, ans = 0, len(nums) - 1, -1\\nwhile l <= r:\\n    mid = (l + r) // 2\\n    if nums[mid] == target:\\n        ans = mid; break\\n    elif nums[mid] < target: l = mid + 1\\n    else: r = mid - 1\\nprint(ans)\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var nums = Console.ReadLine()!.Trim().Split(' ').Select(int.Parse).ToArray();\\n    int target = int.Parse(Console.ReadLine()!.Trim());\\n    Console.WriteLine(Array.BinarySearch(nums, target) >= 0 ? Array.BinarySearch(nums, target) : -1);\\n  }\\n}\"}"
+        ),
+        new(
+            "Missing Number",
+            "Given an array `nums` containing `n` distinct numbers taken from `0, 1, 2, ..., n`, find and print the single missing number.",
+            "n == nums.length\n1 <= n <= 10^4",
+            "[{\"input\":\"nums = [3,0,1]\",\"output\":\"2\",\"explanation\":\"n = 3, so numbers are 0..3; 2 is missing.\"}]",
+            "[{\"input\":\"3 0 1\",\"expected\":\"2\"},{\"input\":\"0 1\",\"expected\":\"2\"},{\"input\":\"9 6 4 2 3 5 7 0 1\",\"expected\":\"8\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst nums = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nconst n = nums.length;\\nconst expected = (n * (n + 1)) / 2;\\nconst actual = nums.reduce((a, b) => a + b, 0);\\nconsole.log(expected - actual);\",\"python\":\"import sys\\nnums = list(map(int, sys.stdin.read().split()))\\nn = len(nums)\\nprint(n * (n + 1) // 2 - sum(nums))\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var nums = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    int n = nums.Length;\\n    Console.WriteLine(n * (n + 1) / 2 - nums.Sum());\\n  }\\n}\"}"
+        ),
+        new(
+            "Move Zeroes",
+            "Given a space-separated integer array `nums`, move all `0`'s to the end while maintaining the relative order of the non-zero elements. Print the resulting space-separated array.",
+            "1 <= nums.length <= 10^4\nMust preserve relative order of non-zero elements.",
+            "[{\"input\":\"nums = [0,1,0,3,12]\",\"output\":\"1 3 12 0 0\",\"explanation\":\"Non-zero items keep order, zeroes move to the end.\"}]",
+            "[{\"input\":\"0 1 0 3 12\",\"expected\":\"1 3 12 0 0\"},{\"input\":\"0\",\"expected\":\"0\"},{\"input\":\"4 0 5 0 0 6\",\"expected\":\"4 5 6 0 0 0\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst nums = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nconst nonZero = nums.filter(x => x !== 0);\\nconst zeroes = new Array(nums.length - nonZero.length).fill(0);\\nconsole.log([...nonZero, ...zeroes].join(' '));\",\"python\":\"import sys\\nnums = list(map(int, sys.stdin.read().split()))\\nres = [x for x in nums if x != 0] + [0] * nums.count(0)\\nprint(' '.join(map(str, res)))\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var nums = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    var res = nums.Where(x => x != 0).Concat(nums.Where(x => x == 0));\\n    Console.WriteLine(string.Join(\\\" \\\", res));\\n  }\\n}\"}"
+        ),
+        new(
+            "First Unique Character",
+            "Given a string `s`, find the first non-repeating character in it and print its 0-based index. If it does not exist, print `-1`.",
+            "1 <= s.length <= 10^5\ns consists of lowercase English letters.",
+            "[{\"input\":\"s = leetcode\",\"output\":\"0\",\"explanation\":\"'l' is the first character that does not repeat.\"}]",
+            "[{\"input\":\"leetcode\",\"expected\":\"0\"},{\"input\":\"loveleetcode\",\"expected\":\"2\"},{\"input\":\"aabb\",\"expected\":\"-1\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst s = fs.readFileSync(0, 'utf-8').trim();\\nconst freq = {};\\nfor (const c of s) freq[c] = (freq[c] || 0) + 1;\\nlet idx = -1;\\nfor (let i = 0; i < s.length; i++) { if (freq[s[i]] === 1) { idx = i; break; } }\\nconsole.log(idx);\",\"python\":\"import sys\\nfrom collections import Counter\\ns = sys.stdin.read().strip()\\nc = Counter(s)\\nprint(next((i for i, ch in enumerate(s) if c[ch] == 1), -1))\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var s = Console.ReadLine()!.Trim();\\n    var freq = s.GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());\\n    int idx = -1;\\n    for (int i = 0; i < s.Length; i++) if (freq[s[i]] == 1) { idx = i; break; }\\n    Console.WriteLine(idx);\\n  }\\n}\"}"
+        ),
+        new(
+            "Climbing Stairs",
+            "You are climbing a staircase with `n` steps. Each time you can either climb `1` or `2` steps. Print the number of distinct ways you can climb to the top.",
+            "1 <= n <= 45",
+            "[{\"input\":\"n = 3\",\"output\":\"3\",\"explanation\":\"1+1+1, 1+2, and 2+1.\"}]",
+            "[{\"input\":\"2\",\"expected\":\"2\"},{\"input\":\"3\",\"expected\":\"3\"},{\"input\":\"5\",\"expected\":\"8\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst n = Number(fs.readFileSync(0, 'utf-8').trim());\\nlet a = 1, b = 1;\\nfor (let i = 2; i <= n; i++) [a, b] = [b, a + b];\\nconsole.log(b);\",\"python\":\"import sys\\nn = int(sys.stdin.read().strip())\\na, b = 1, 1\\nfor _ in range(2, n + 1):\\n    a, b = b, a + b\\nprint(b)\",\"csharp\":\"using System;\\nclass Program {\\n  static void Main() {\\n    int n = int.Parse(Console.ReadLine()!.Trim());\\n    int a = 1, b = 1;\\n    for (int i = 2; i <= n; i++) { int t = a + b; a = b; b = t; }\\n    Console.WriteLine(b);\\n  }\\n}\"}"
+        ),
+        new(
+            "Longest Common Prefix",
+            "Given space-separated strings on one line, print their longest common prefix string. If there is no common prefix, print `NONE`.",
+            "1 <= words.length <= 200\n0 <= word.length <= 200",
+            "[{\"input\":\"flower flow flight\",\"output\":\"fl\",\"explanation\":\"'fl' is the longest common prefix.\"}]",
+            "[{\"input\":\"flower flow flight\",\"expected\":\"fl\"},{\"input\":\"dog racecar car\",\"expected\":\"NONE\"},{\"input\":\"interview internal internet\",\"expected\":\"inter\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst strs = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/);\\nlet prefix = strs[0] || '';\\nfor (let i = 1; i < strs.length; i++) {\\n  while (!strs[i].startsWith(prefix)) prefix = prefix.slice(0, -1);\\n}\\nconsole.log(prefix || 'NONE');\",\"python\":\"import sys\\nstrs = sys.stdin.read().split()\\nprefix = strs[0]\\nfor s in strs[1:]:\\n    while not s.startswith(prefix):\\n        prefix = prefix[:-1]\\nprint(prefix if prefix else 'NONE')\",\"csharp\":\"using System;\\nclass Program {\\n  static void Main() {\\n    var strs = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);\\n    string prefix = strs[0];\\n    for (int i = 1; i < strs.Length; i++) while (!strs[i].StartsWith(prefix)) prefix = prefix[..^1];\\n    Console.WriteLine(string.IsNullOrEmpty(prefix) ? \\\"NONE\\\" : prefix);\\n  }\\n}\"}"
+        ),
+        new(
+            "API Rate Limiter Check",
+            "Given `limit` on line 1 and space-separated request timestamps (in seconds) on line 2, check if any 10-second sliding window `[t-9, t]` has more than `limit` requests. Print `BLOCKED` if exceeded, otherwise `ALLOWED`.",
+            "1 <= limit <= 100\nTimestamps are sorted in non-decreasing order.",
+            "[{\"input\":\"limit = 2, timestamps = 1 2 5\",\"output\":\"BLOCKED\",\"explanation\":\"3 requests occurred within [1..5] (<=10s), exceeding limit 2.\"}]",
+            "[{\"input\":\"2\\n1 2 5\",\"expected\":\"BLOCKED\"},{\"input\":\"3\\n1 2 5\",\"expected\":\"ALLOWED\"},{\"input\":\"2\\n1 2 15 16\",\"expected\":\"ALLOWED\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst lines = fs.readFileSync(0, 'utf-8').trim().split(/\\\\r?\\\\n/);\\nconst limit = Number(lines[0]);\\nconst ts = lines[1].split(' ').map(Number);\\n// TODO: check sliding 10-second window against limit\\nlet blocked = false;\\nfor (let i = 0; i < ts.length; i++) {\\n  if (i >= limit && ts[i] - ts[i - limit] < 10) { blocked = true; break; }\\n}\\nconsole.log(blocked ? 'BLOCKED' : 'ALLOWED');\",\"python\":\"import sys\\nlines = sys.stdin.read().strip().splitlines()\\nlimit = int(lines[0])\\nts = list(map(int, lines[1].split()))\\nblocked = any(ts[i] - ts[i - limit] < 10 for i in range(limit, len(ts)))\\nprint('BLOCKED' if blocked else 'ALLOWED')\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    int limit = int.Parse(Console.ReadLine()!.Trim());\\n    var ts = Console.ReadLine()!.Trim().Split(' ').Select(int.Parse).ToArray();\\n    bool blocked = false;\\n    for (int i = limit; i < ts.Length; i++) if (ts[i] - ts[i - limit] < 10) { blocked = true; break; }\\n    Console.WriteLine(blocked ? \\\"BLOCKED\\\" : \\\"ALLOWED\\\");\\n  }\\n}\"}"
+        ),
+        new(
+            "SQL-Style Category Revenue Aggregation",
+            "You are given `n` sales records (`category:amount` space-separated on one line). Aggregate total revenue per category (like SQL `GROUP BY category ORDER BY total DESC`) and print the top category name.",
+            "1 <= n <= 10^4\nIf there is a tie, pick the alphabetically smaller category.",
+            "[{\"input\":\"tech:200 books:50 tech:150 food:90\",\"output\":\"tech\",\"explanation\":\"tech=350, food=90, books=50.\"}]",
+            "[{\"input\":\"tech:200 books:50 tech:150 food:90\",\"expected\":\"tech\"},{\"input\":\"cloud:500 ai:300 ai:400\",\"expected\":\"ai\"},{\"input\":\"saas:100\",\"expected\":\"saas\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst items = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/);\\nconst totals = {};\\nfor (const item of items) { const [cat, val] = item.split(':'); totals[cat] = (totals[cat] || 0) + Number(val); }\\nconst best = Object.entries(totals).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];\\nconsole.log(best);\",\"python\":\"import sys\\nfrom collections import defaultdict\\ntotals = defaultdict(int)\\nfor item in sys.stdin.read().split():\\n    cat, val = item.split(':')\\n    totals[cat] += int(val)\\nprint(sorted(totals.items(), key=lambda x: (-x[1], x[0]))[0][0])\",\"csharp\":\"using System;\\nusing System.Collections.Generic;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var totals = new Dictionary<string, int>();\\n    foreach (var item in Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)) {\\n      var p = item.Split(':');\\n      totals[p[0]] = totals.GetValueOrDefault(p[0]) + int.Parse(p[1]);\\n    }\\n    Console.WriteLine(totals.OrderByDescending(x => x.Value).ThenBy(x => x.Key).First().Key);\\n  }\\n}\"}"
+        ),
+        new(
+            "Log Error Rate Monitor",
+            "Given space-separated HTTP status codes from a microservice log, calculate the percentage of `5xx` errors (`500..599`) rounded down to the nearest integer. Print `ALERT` if error rate >= 20, otherwise `OK`.",
+            "1 <= logs.length <= 10^4\nStatus codes are integers 100..599.",
+            "[{\"input\":\"200 200 500 503 200\",\"output\":\"ALERT\",\"explanation\":\"2/5 = 40% >= 20%.\"}]",
+            "[{\"input\":\"200 200 500 503 200\",\"expected\":\"ALERT\"},{\"input\":\"200 201 404 200 200 200\",\"expected\":\"OK\"},{\"input\":\"502 200 200 200 200\",\"expected\":\"ALERT\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst codes = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nconst errs = codes.filter(c => c >= 500 && c < 600).length;\\nconsole.log((errs * 100 / codes.length) >= 20 ? 'ALERT' : 'OK');\",\"python\":\"import sys\\ncodes = list(map(int, sys.stdin.read().split()))\\nerrs = sum(1 for c in codes if 500 <= c < 600)\\nprint('ALERT' if errs * 100 >= 20 * len(codes) else 'OK')\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var codes = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    int errs = codes.Count(c => c >= 500 && c < 600);\\n    Console.WriteLine(errs * 100 >= 20 * codes.Length ? \\\"ALERT\\\" : \\\"OK\\\");\\n  }\\n}\"}"
+        ),
+        new(
+            "URL Query String Parser",
+            "Given a query string on line 1 (e.g. `role=python&level=pro&sort=asc`) and a target key on line 2, print the value for that key or `MISSING` if not found.",
+            "1 <= query.length <= 10^3",
+            "[{\"input\":\"role=python&level=pro\\nlevel\",\"output\":\"pro\",\"explanation\":\"The key 'level' maps to 'pro'.\"}]",
+            "[{\"input\":\"role=python&level=pro\\nlevel\",\"expected\":\"pro\"},{\"input\":\"page=2&limit=20\\nsort\",\"expected\":\"MISSING\"},{\"input\":\"user=himanshu&active=true\\nuser\",\"expected\":\"himanshu\"}]",
+            "{\"javascript\":\"const fs = require('fs');\\nconst [qs = '', key = ''] = fs.readFileSync(0, 'utf-8').trim().split(/\\\\r?\\\\n/);\\nconst params = new URLSearchParams(qs);\\nconsole.log(params.get(key) ?? 'MISSING');\",\"python\":\"import sys\\nfrom urllib.parse import parse_qs\\nlines = sys.stdin.read().strip().splitlines()\\nq = parse_qs(lines[0])\\nprint(q.get(lines[1], ['MISSING'])[0])\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {\\n  static void Main() {\\n    var qs = Console.ReadLine()!.Trim().Split('&');\\n    var key = Console.ReadLine()!.Trim();\\n    var match = qs.Select(x => x.Split('=')).FirstOrDefault(p => p[0] == key);\\n    Console.WriteLine(match != null && match.Length > 1 ? match[1] : \\\"MISSING\\\");\\n  }\\n}\"}"
+        )
+    };
+
+    private static GeneratedCodingProblemPayload CreateDynamicParameterizedChallenge(
+        string topic, string difficulty, HashSet<string> existingSet)
+    {
+        var k = Random.Shared.Next(2, 5);
+        var variant = existingSet.Count % 3;
+        if (variant == 0)
+        {
+            var title = $"Sliding Window Max Sum (k={k}, {topic})";
+            int suffix = 2;
+            while (existingSet.Contains(title)) title = $"Sliding Window Max Sum (k={k}, {topic} #{suffix++})";
+            return new GeneratedCodingProblemPayload(
+                title,
+                $"Given a space-separated integer array `nums` on line 1, find the maximum sum of any contiguous subarray of length `{k}`.",
+                $"k = {k}, nums.length >= {k}",
+                $"[{{{{\"input\":\"2 1 5 1 3 2\",\"output\":\"{MaxWindowSum(new[] { 2, 1, 5, 1, 3, 2 }, k)}\",\"explanation\":\"Max sum of any {k} consecutive numbers.\"}}}}]",
+                JsonSerializer.Serialize(new[]
+                {
+                    new { input = "2 1 5 1 3 2", expected = MaxWindowSum(new[] { 2, 1, 5, 1, 3, 2 }, k).ToString() },
+                    new { input = "1 9 2 8 3 7", expected = MaxWindowSum(new[] { 1, 9, 2, 8, 3, 7 }, k).ToString() },
+                    new { input = "4 4 4 4 4", expected = MaxWindowSum(new[] { 4, 4, 4, 4, 4 }, k).ToString() }
+                }),
+                $"{{\"javascript\":\"const fs = require('fs');\\nconst nums = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nconst k = {k};\\nlet sum = nums.slice(0, k).reduce((a, b) => a + b, 0), best = sum;\\nfor (let i = k; i < nums.length; i++) {{ sum += nums[i] - nums[i - k]; best = Math.max(best, sum); }}\\nconsole.log(best);\",\"python\":\"import sys\\nnums = list(map(int, sys.stdin.read().split()))\\nk = {k}\\ns = best = sum(nums[:k])\\nfor i in range(k, len(nums)):\\n    s += nums[i] - nums[i - k]\\n    best = max(best, s)\\nprint(best)\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {{\\n  static void Main() {{\\n    var nums = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    int k = {k}, s = nums.Take(k).Sum(), best = s;\\n    for (int i = k; i < nums.Length; i++) {{ s += nums[i] - nums[i - k]; best = Math.Max(best, s); }}\\n    Console.WriteLine(best);\\n  }}\\n}}\"}}"
+            );
+        }
+
+        var rotTitle = $"Rotate Array by {k} ({topic})";
+        var rotSuffix = 2;
+        while (existingSet.Contains(rotTitle))
+        {
+            rotTitle = $"Rotate Array by {k} ({topic} #{rotSuffix++})";
+        }
+        return new GeneratedCodingProblemPayload(
+            rotTitle,
+            $"Given a space-separated integer array `nums` on line 1, rotate the array to the right by `{k}` steps and print the resulting space-separated array.",
+            $"1 <= nums.length <= 10^4\nRotation steps k = {k}",
+            $"[{{{{\"input\":\"1 2 3 4 5\",\"output\":\"{string.Join(" ", RotateRight(new[] { 1, 2, 3, 4, 5 }, k))}\",\"explanation\":\"Rotated right by {k} positions.\"}}}}]",
+            JsonSerializer.Serialize(new[]
+            {
+                new { input = "1 2 3 4 5", expected = string.Join(" ", RotateRight(new[] { 1, 2, 3, 4, 5 }, k)) },
+                new { input = "10 20 30 40", expected = string.Join(" ", RotateRight(new[] { 10, 20, 30, 40 }, k)) },
+                new { input = "7 8", expected = string.Join(" ", RotateRight(new[] { 7, 8 }, k)) }
+            }),
+            $"{{\"javascript\":\"const fs = require('fs');\\nconst nums = fs.readFileSync(0, 'utf-8').trim().split(/\\\\s+/).map(Number);\\nconst k = {k} % nums.length;\\nconst res = [...nums.slice(-k), ...nums.slice(0, nums.length - k)];\\nconsole.log(res.join(' '));\",\"python\":\"import sys\\nnums = list(map(int, sys.stdin.read().split()))\\nk = {k} % len(nums)\\nres = nums[-k:] + nums[:-k] if k else nums\\nprint(' '.join(map(str, res)))\",\"csharp\":\"using System;\\nusing System.Linq;\\nclass Program {{\\n  static void Main() {{\\n    var nums = Console.ReadLine()!.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();\\n    int k = {k} % nums.Length;\\n    var res = nums.Skip(nums.Length - k).Concat(nums.Take(nums.Length - k));\\n    Console.WriteLine(string.Join(\\\" \\\", res));\\n  }}\\n}}\"}}"
+        );
+    }
+
+    private static int MaxWindowSum(int[] arr, int k)
+    {
+        int sum = arr.Take(k).Sum(), best = sum;
+        for (int i = k; i < arr.Length; i++) { sum += arr[i] - arr[i - k]; best = Math.Max(best, sum); }
+        return best;
+    }
+
+    private static int[] RotateRight(int[] arr, int k)
+    {
+        var shift = k % arr.Length;
+        return arr.Skip(arr.Length - shift).Concat(arr.Take(arr.Length - shift)).ToArray();
+    }
+
     private record GeminiQuestionItem(string QuestionText, string Type, string Topic, string Explanation, List<GeminiOptionItem>? Options, string? CorrectShortAnswer);
     private record GeminiOptionItem(string Text, bool IsCorrect);
     private record GeminiRoadmapResponse(string Summary, int EstimatedWeeks, List<GeminiRoadmapItem> Items);
     private record GeminiRoadmapItem(string Title, List<string>? Topics, List<string>? Subtopics, double Hours, string Difficulty, List<string>? PracticeQuestions, List<string>? Resources);
     private record GeminiInterviewQuestion(string QuestionText, string ExpectedKeyPoints, string? TopicTag);
+    private record GeminiCodingExample(string Input, string Output, string? Explanation);
+    private record GeminiCodingTestCase(string Input, string Expected);
+    private record GeminiCodingProblemResponse(string Title, string Description, string Constraints, List<GeminiCodingExample>? Examples, List<GeminiCodingTestCase>? TestCases, Dictionary<string, string>? StarterCode);
 }

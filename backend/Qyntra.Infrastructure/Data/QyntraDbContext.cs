@@ -35,6 +35,7 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     public DbSet<InterviewAnswer> InterviewAnswers => Set<InterviewAnswer>();
     public DbSet<AIReport> AIReports => Set<AIReport>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
+    public DbSet<InternshipEnrollment> InternshipEnrollments => Set<InternshipEnrollment>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();

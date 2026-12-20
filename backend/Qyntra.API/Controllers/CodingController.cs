@@ -17,11 +17,13 @@ public class CodingController : ControllerBase
 {
     private readonly QyntraDbContext _db;
     private readonly ISandboxedCodeRunner _runner;
+    private readonly IGeminiAIService _ai;
 
-    public CodingController(QyntraDbContext db, ISandboxedCodeRunner runner)
+    public CodingController(QyntraDbContext db, ISandboxedCodeRunner runner, IGeminiAIService ai)
     {
         _db = db;
         _runner = runner;
+        _ai = ai;
     }
 
     [HttpGet("problems")]
@@ -51,6 +53,55 @@ public class CodingController : ControllerBase
             p.Id, p.SkillId, p.Skill.Name, p.Title, p.Slug, p.Description,
             p.Difficulty.ToString(), p.Constraints, p.ExamplesJson, p.StarterCodeJson,
             p.TimeLimitMs, p.MemoryLimitMb
+        ));
+    }
+
+    [Authorize]
+    [HttpPost("generate")]
+    public async Task<ActionResult<CodingProblemDto>> GenerateProblem([FromBody] GenerateCodingProblemRequest request)
+    {
+        var topic = string.IsNullOrWhiteSpace(request.Topic) ? "Data Structures" : request.Topic.Trim();
+        var diffStr = string.IsNullOrWhiteSpace(request.Difficulty) ? "Intermediate" : request.Difficulty.Trim();
+        var difficulty = Enum.TryParse<DifficultyLevel>(diffStr, true, out var parsedDiff)
+            ? parsedDiff
+            : DifficultyLevel.Intermediate;
+
+        var existingTitles = await _db.CodingProblems.AsNoTracking().Select(p => p.Title).ToListAsync();
+        var generated = await _ai.GenerateCodingProblemAsync(topic, difficulty.ToString(), existingTitles);
+
+        var topicLower = topic.ToLowerInvariant();
+        var allSkills = await _db.Skills.AsNoTracking().ToListAsync();
+        var skill = allSkills.FirstOrDefault(s => s.Name.Equals(topic, StringComparison.OrdinalIgnoreCase))
+            ?? allSkills.FirstOrDefault(s => topicLower.Contains(s.Name.ToLowerInvariant()) || s.Name.ToLowerInvariant().Contains(topicLower))
+            ?? allSkills.FirstOrDefault(s => s.Slug == "data-structures" || s.Slug == "algorithms")
+            ?? allSkills.First();
+
+        var slugBase = string.Concat(generated.Title.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-');
+        var slug = $"{slugBase}-{Guid.NewGuid().ToString("N")[..6]}";
+
+        var entity = new CodingProblem
+        {
+            SkillId = skill.Id,
+            Title = generated.Title,
+            Slug = slug,
+            Description = generated.Description,
+            Difficulty = difficulty,
+            Constraints = generated.Constraints,
+            ExamplesJson = generated.ExamplesJson,
+            TestCasesJson = generated.TestCasesJson,
+            StarterCodeJson = generated.StarterCodeJson,
+            TimeLimitMs = 3000,
+            MemoryLimitMb = 128,
+            IsPublished = true
+        };
+
+        _db.CodingProblems.Add(entity);
+        await _db.SaveChangesAsync();
+
+        return Ok(new CodingProblemDto(
+            entity.Id, entity.SkillId, skill.Name, entity.Title, entity.Slug, entity.Description,
+            entity.Difficulty.ToString(), entity.Constraints, entity.ExamplesJson, entity.StarterCodeJson,
+            entity.TimeLimitMs, entity.MemoryLimitMb
         ));
     }
 

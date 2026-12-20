@@ -306,4 +306,53 @@ public class AdminController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok(new { id = rr.Id, status = rr.Status });
     }
+
+    [HttpPatch("certificates/{id:guid}/toggle-valid")]
+    public async Task<IActionResult> ToggleCertificateValidity(Guid id)
+    {
+        var cert = await _db.Certificates.FindAsync(id)
+            ?? throw new KeyNotFoundException("Certificate not found.");
+        cert.IsValid = !cert.IsValid;
+        cert.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return Ok(new { id = cert.Id, isValid = cert.IsValid });
+    }
+
+    [HttpGet("internships")]
+    public async Task<IActionResult> GetAllInternships()
+    {
+        var list = await _db.InternshipEnrollments
+            .Include(i => i.User)
+            .OrderByDescending(i => i.CreatedAt)
+            .Take(100)
+            .AsNoTracking()
+            .ToListAsync();
+
+        return Ok(list.Select(i => new
+        {
+            id = i.Id,
+            studentName = i.User.FullName,
+            studentEmail = i.User.Email,
+            track = i.Track,
+            durationMonths = i.DurationMonths,
+            durationDays = i.DurationDays,
+            status = i.Status,
+            projectTitle = i.ProjectTitle,
+            projectUrl = i.ProjectUrl,
+            projectSummary = i.ProjectSummary,
+            certificateId = i.CertificateId,
+            startDate = i.StartDate,
+            completedAt = i.CompletedAt
+        }));
+    }
+
+    [HttpDelete("courses/{id:guid}")]
+    public async Task<IActionResult> DeleteCourse(Guid id)
+    {
+        var c = await _db.Courses.FindAsync(id) ?? throw new KeyNotFoundException("Course not found.");
+        c.IsDeleted = true;
+        c.DeletedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
 }

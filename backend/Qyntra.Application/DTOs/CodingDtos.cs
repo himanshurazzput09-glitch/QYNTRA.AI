@@ -45,3 +45,17 @@ public record CodingSubmissionResultDto(
     List<TestCaseResultDto> TestCases,
     DateTime CreatedAt
 );
+
+public record GenerateCodingProblemRequest(
+    string Topic = "Arrays & Hashing",
+    string Difficulty = "Intermediate"
+);
+
+public record GeneratedCodingProblemPayload(
+    string Title,
+    string Description,
+    string Constraints,
+    string ExamplesJson,
+    string TestCasesJson,
+    string StarterCodeJson
+);

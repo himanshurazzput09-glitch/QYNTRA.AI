@@ -1,4 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5055";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5055";
 
 export interface ApiError {
   status: number;
@@ -89,12 +89,18 @@ export async function apiFetch<T>(
   return res.json() as Promise<T>;
 }
 
-export async function apiDownload(path: string, filename: string) {
+export async function apiDownload(path: string, filename: string, retry = true): Promise<void> {
   const { accessToken } = getTokens();
   const res = await fetch(`${API_BASE}${path}`, {
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
-  if (!res.ok) throw new Error("Failed to download file");
+  if (res.status === 401 && retry) {
+    const newToken = await tryRefresh();
+    if (newToken) {
+      return apiDownload(path, filename, false);
+    }
+  }
+  if (!res.ok) throw new Error(`Failed to download file (HTTP ${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

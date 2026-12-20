@@ -34,11 +34,22 @@ const careerGoals = [
   "ASP.NET Full Stack Developer",
   "Python Developer",
   "AI & Machine Learning Engineer",
+  "Generative AI & LLM Engineer",
   "Data Analyst",
+  "Power BI & Business Intelligence",
+  "Cloud & DevOps Engineer",
+  "Cybersecurity Analyst",
   "Frontend Developer",
   "Backend Developer",
   "React Developer",
   "Java Developer",
+  "Mobile App Developer (Flutter)",
+  "QA Automation Engineer",
+  "UI/UX Product Designer",
+  "Digital Marketing & SEO Specialist",
+  "HR & Talent Acquisition",
+  "Financial Analyst",
+  "Business Analyst",
 ];
 
 export default function RoadmapPage() {
