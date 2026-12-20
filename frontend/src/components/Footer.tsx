@@ -40,8 +40,13 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-[var(--border-color)] py-5 text-center text-xs text-[var(--text-secondary)]">
-        © 2026 QYNTRA AI • Built by <span className="text-[var(--text-primary)] font-medium">Himanshu Kumar Singh</span> with Next.js, ASP.NET Core 10, SQL Server & Google Gemini.
+      <div className="border-t border-[var(--border-color)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+          <span>© 2026 QYNTRA AI. All rights reserved.</span>
+          <span>
+            Founded by <span className="text-[var(--text-primary)] font-semibold">Himanshu Kumar Singh</span>
+          </span>
+        </div>
       </div>
     </footer>
   );
