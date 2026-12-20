@@ -8,7 +8,7 @@ export function Footer() {
         <div className="space-y-3">
           <QyntraLogo size="md" showTagline />
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            AI-powered skill assessment, coding practice, interview simulation, and personalized learning roadmaps for modern engineers.
+            AI-powered skill assessment, mock interviews, virtual internships, and verified certificates for every career path.
           </p>
         </div>
 
