@@ -18,7 +18,6 @@ export function Footer() {
             <li><Link href="/features" className="hover:text-[#06B6D4]">Features</Link></li>
             <li><Link href="/how-it-works" className="hover:text-[#06B6D4]">How It Works</Link></li>
             <li><Link href="/learning-paths" className="hover:text-[#06B6D4]">Learning Paths</Link></li>
-            <li><Link href="/pricing" className="hover:text-[#06B6D4]">Pricing</Link></li>
           </ul>
         </div>
 

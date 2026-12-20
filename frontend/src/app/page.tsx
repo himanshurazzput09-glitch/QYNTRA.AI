@@ -4,7 +4,6 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { PricingSection } from "@/components/PricingSection";
 import {
   ArrowRight,
   Brain,
@@ -243,10 +242,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 7. Pricing Preview */}
-        <PricingSection compact />
-
-        {/* 8. FAQ */}
+        {/* 7. FAQ */}
         <section className="py-20 bg-[var(--bg-secondary)] border-t border-[var(--border-color)]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-3xl font-bold tracking-tight text-center mb-10">Frequently Asked Questions</h2>
