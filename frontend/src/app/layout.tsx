@@ -20,10 +20,10 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
-      { url: "/qyntra-logo.png", type: "image/png" },
+      { url: "/qyntra-icon.png", type: "image/png" },
     ],
-    shortcut: "/qyntra-logo.png",
-    apple: "/qyntra-logo.png",
+    shortcut: "/qyntra-icon.png",
+    apple: "/qyntra-icon.png",
   },
 };
 
