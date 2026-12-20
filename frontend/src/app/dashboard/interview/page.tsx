@@ -131,6 +131,7 @@ export default function InterviewPage() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [faceStatus, setFaceStatus] = useState<"off" | "checking" | "verified" | "not_visible">("off");
@@ -139,6 +140,7 @@ export default function InterviewPage() {
   const lastActivityRef = useRef<number>(0);
   const silenceNudgedRef = useRef<boolean>(false);
   const faceWarnedRef = useRef<boolean>(false);
+  const isListeningRef = useRef<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -340,8 +342,7 @@ export default function InterviewPage() {
     setInterviewerLog((prev) => [...prev.slice(-8), { role, text, time }]);
   };
 
-  const stopMicResources = () => {
-    try { recognitionRef.current?.stop(); } catch { }
+  const releaseMicMeter = () => {
     if (micAnimRef.current) cancelAnimationFrame(micAnimRef.current);
     micAnimRef.current = null;
     micStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -351,6 +352,14 @@ export default function InterviewPage() {
     }
     audioCtxRef.current = null;
     setMicLevel(0);
+  };
+
+  const stopMicResources = () => {
+    isListeningRef.current = false;
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    try { rec?.stop(); } catch { }
+    releaseMicMeter();
     setIsListening(false);
     setInterimText("");
   };
@@ -411,30 +420,31 @@ export default function InterviewPage() {
     setIsSpeaking(false);
   };
 
-  const toggleListening = async () => {
-    if (isListening) {
-      stopMicResources();
-      return;
+  const attachMicLevelMeter = async (requireMicStream: boolean): Promise<boolean> => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      if (requireMicStream) {
+        const msg = "Microphone API unavailable. Open http://localhost:3000 (or HTTPS) in Chrome or Edge.";
+        setMicError(msg);
+        showToast(msg, "error");
+      }
+      return false;
     }
 
-    stopSpeaking();
-
-    // 1. Explicitly request real system microphone via getUserMedia so Windows/Browser mic turns ON
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        showToast("Microphone API unavailable in this browser.", "error");
-        return;
-      }
       const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      // If user already stopped listening while awaiting permission, release immediately
+      if (!isListeningRef.current && !requireMicStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
       micStreamRef.current = micStream;
-      setIsListening(true);
-      lastActivityRef.current = Date.now();
-
-      // Live audio level meter so user sees system mic capturing sound
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         const ctx = new AudioCtx();
         audioCtxRef.current = ctx;
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
+        }
         const src = ctx.createMediaStreamSource(micStream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -449,69 +459,138 @@ export default function InterviewPage() {
         };
         updateMeter();
       }
+      return true;
     } catch (err) {
+      if (!requireMicStream) return false;
       const e = err as { name?: string };
+      let msg = `Microphone unavailable (${e?.name || "Error"}). Check Windows microphone privacy settings.`;
       if (e?.name === "NotAllowedError" || e?.name === "PermissionDeniedError") {
-        showToast("Microphone permission blocked in this browser. Open http://localhost:3000/dashboard/interview in Chrome/Edge and allow Microphone.", "error");
+        msg = "Microphone permission is blocked. Click the lock/tune icon in your browser address bar, set Microphone to Allow, then try again.";
       } else if (e?.name === "NotFoundError") {
-        showToast("No microphone device found on this PC.", "error");
-      } else {
-        showToast(`Microphone unavailable (${e?.name || "Error"}).`, "error");
+        msg = "No microphone device detected on this PC. Please connect a mic or headset.";
+      } else if (e?.name === "NotReadableError") {
+        msg = "Microphone is busy in another app (Zoom/Teams/OBS). Close it and try again.";
       }
+      setMicError(msg);
+      showToast(msg, "error");
+      return false;
+    }
+  };
+
+  const toggleListening = async () => {
+    if (isListening || isListeningRef.current) {
+      stopMicResources();
       return;
     }
 
-    // 2. Start SpeechRecognition for live voice-to-text transcription
+    stopSpeaking();
+    setMicError(null);
+
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      const msg = "Microphone requires localhost or HTTPS. Open http://localhost:3000/dashboard/interview.";
+      setMicError(msg);
+      showToast(msg, "error");
+      return;
+    }
+
     const w = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      showToast("System mic is ON, but speech-to-text is only supported in Chrome/Edge. You can also type below.", "warning");
+
+    // 1. Prefer starting SpeechRecognition synchronously inside the click handler (fresh user gesture).
+    // This prevents Windows Chrome/Edge exclusive-device audio-capture conflicts with getUserMedia.
+    if (SpeechRec) {
+      try {
+        const rec = new SpeechRec();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = "en-US";
+        let releasedConflictStream = false;
+
+        isListeningRef.current = true;
+        setIsListening(true);
+        lastActivityRef.current = Date.now();
+        recognitionRef.current = rec;
+
+        rec.onresult = (event) => {
+          lastActivityRef.current = Date.now();
+          let finalChunk = "";
+          let interimChunk = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            if (res.isFinal) finalChunk += res[0].transcript + " ";
+            else interimChunk += res[0].transcript;
+          }
+          if (finalChunk) {
+            setAnswerText((prev) => (prev ? `${prev.trimEnd()} ${finalChunk.trim()}` : finalChunk.trim()));
+          }
+          setInterimText(interimChunk);
+        };
+
+        rec.onerror = (ev) => {
+          if (ev.error === "no-speech" || ev.error === "aborted") {
+            return;
+          }
+          if (ev.error === "audio-capture" && micStreamRef.current && !releasedConflictStream) {
+            releasedConflictStream = true;
+            releaseMicMeter();
+            setTimeout(() => {
+              if (isListeningRef.current && recognitionRef.current === rec) {
+                try { rec.start(); } catch { }
+              }
+            }, 150);
+            return;
+          }
+          let msg = `Microphone error: ${ev.error}`;
+          if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+            msg = "Microphone permission blocked. Click the lock/tune icon in your browser address bar, set Microphone to Allow, then click Speak Answer again.";
+          } else if (ev.error === "audio-capture") {
+            msg = "Could not capture audio from your microphone. Check Windows Sound Input & close any app using the mic.";
+          } else if (ev.error === "network") {
+            msg = "Speech-to-text network error. Check your internet connection or type your answer below.";
+          }
+          setMicError(msg);
+          stopMicResources();
+          showToast(msg, "error");
+        };
+
+        rec.onend = () => {
+          if (isListeningRef.current && recognitionRef.current === rec) {
+            setTimeout(() => {
+              if (isListeningRef.current && recognitionRef.current === rec) {
+                try { rec.start(); } catch { }
+              }
+            }, 120);
+          }
+        };
+
+        rec.start();
+
+        // Start optional audio level meter in the background without blocking or killing SpeechRecognition
+        setTimeout(() => {
+          if (isListeningRef.current) {
+            void attachMicLevelMeter(false);
+          }
+        }, 350);
+        return;
+      } catch {
+        stopMicResources();
+      }
+    }
+
+    // 2. Fallback for browsers without SpeechRecognition (e.g. Firefox): turn on system mic + live meter
+    isListeningRef.current = true;
+    const ok = await attachMicLevelMeter(true);
+    if (!ok) {
+      isListeningRef.current = false;
+      setIsListening(false);
       return;
     }
-
-    try {
-      const rec = new SpeechRec();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.lang = "en-US";
-
-      rec.onresult = (event) => {
-        lastActivityRef.current = Date.now();
-        let finalChunk = "";
-        let interimChunk = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const res = event.results[i];
-          if (res.isFinal) finalChunk += res[0].transcript + " ";
-          else interimChunk += res[0].transcript;
-        }
-        if (finalChunk) {
-          setAnswerText((prev) => (prev ? `${prev.trimEnd()} ${finalChunk.trim()}` : finalChunk.trim()));
-        }
-        setInterimText(interimChunk);
-      };
-
-      rec.onerror = (ev) => {
-        if (ev.error === "not-allowed" || ev.error === "audio-capture") {
-          stopMicResources();
-          showToast(`Microphone error: ${ev.error}`, "error");
-        }
-      };
-
-      rec.onend = () => {
-        // Keep mic stream alive until user clicks Stop Mic, or restart recognition if still listening
-        if (micStreamRef.current) {
-          try { rec.start(); } catch { }
-        }
-      };
-
-      recognitionRef.current = rec;
-      rec.start();
-    } catch {
-      showToast("System mic is active. Type your answer if speech transcription is blocked.", "info");
-    }
+    setIsListening(true);
+    lastActivityRef.current = Date.now();
+    showToast("System mic is ON. Live speech-to-text works best in Chrome/Edge — you can also type below.", "warning");
   };
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1009,25 +1088,38 @@ export default function InterviewPage() {
             )}
 
             {/* Video Call Controls */}
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button type="button" onClick={toggleCamera} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${cameraOn ? "border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]" : "surface-card"}`}>
-                {cameraOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-                {cameraOn ? "Camera ON" : "Camera OFF"}
-              </button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button type="button" onClick={toggleCamera} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${cameraOn ? "border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]" : "surface-card"}`}>
+                  {cameraOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+                  {cameraOn ? "Camera ON" : "Camera OFF"}
+                </button>
 
-              <button type="button" onClick={toggleListening} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
-                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                {isListening ? `Mic ON (${micLevel}%) — Stop` : speechSupported ? "Speak Answer (Mic)" : "Enable Mic"}
-              </button>
+                <button type="button" onClick={toggleListening} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  {isListening ? `Mic ON (${micLevel}%) — Stop` : speechSupported ? "Speak Answer (Mic)" : "Enable Mic"}
+                </button>
 
-              <button type="button" onClick={() => { if (voiceEnabled) stopSpeaking(); setVoiceEnabled((v) => !v); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold surface-card">
-                {voiceEnabled ? <Volume2 className="w-4 h-4 text-[#06B6D4]" /> : <VolumeX className="w-4 h-4" />}
-                AI Voice: {voiceEnabled ? "ON" : "OFF"}
-              </button>
+                <button type="button" onClick={() => { if (voiceEnabled) stopSpeaking(); setVoiceEnabled((v) => !v); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold surface-card">
+                  {voiceEnabled ? <Volume2 className="w-4 h-4 text-[#06B6D4]" /> : <VolumeX className="w-4 h-4" />}
+                  AI Voice: {voiceEnabled ? "ON" : "OFF"}
+                </button>
 
-              <button type="button" onClick={() => setConfirmEnd(true)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25">
-                <PhoneOff className="w-4 h-4" /> End Call
-              </button>
+                <button type="button" onClick={() => setConfirmEnd(true)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25">
+                  <PhoneOff className="w-4 h-4" /> End Call
+                </button>
+              </div>
+
+              {micError && (
+                <div className="max-w-2xl mx-auto rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-400 text-center">
+                  {micError}
+                </div>
+              )}
+              {isListening && !micError && (
+                <div className="max-w-md mx-auto rounded-xl border border-[#10B981]/30 bg-[#10B981]/10 px-4 py-1.5 text-xs text-[#10B981] text-center font-medium">
+                  Listening live — speak your answer now ({micLevel}% audio level)
+                </div>
+              )}
             </div>
 
             {/* Question & Answer Evaluation */}
