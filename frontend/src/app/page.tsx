@@ -50,6 +50,27 @@ type RoleProfile = {
 
 const roleProfiles: RoleProfile[] = [
   {
+    id: "dev",
+    label: "Web Developer",
+    domain: "Full Stack & Web",
+    score: 88,
+    icon: Code2,
+    metrics: [
+      { name: "Frontend (React / Next.js)", pct: 90, color: "bg-[#7C3AED]" },
+      { name: "Backend (ASP.NET / Node API)", pct: 92, color: "bg-[#06B6D4]" },
+      { name: "Databases (SQL & Indexing)", pct: 94, color: "bg-[#10B981]" },
+      { name: "System Design & DSA", pct: 74, color: "bg-[#F59E0B]" },
+    ],
+    aiTip: "Solve 2 practical problem-solving challenges and practice API scaling trade-offs to cross 90%.",
+    interviewRole: "Web Developer • Intermediate",
+    interviewQ: "“How would you design a rate limiter and caching layer to protect a public REST API from sudden traffic spikes?”",
+    interviewScore: "8.8 / 10",
+    interviewFeedback: "Clean token-bucket explanation with Redis backing. Tip: mention graceful 429 headers and cache invalidation.",
+    certTitle: "Full Stack Web Development Internship",
+    certDuration: "6 Months (180 Days)",
+    certCode: "QYN-INT-WD6M",
+  },
+  {
     id: "data",
     label: "Data Analyst",
     domain: "Data & BI",
@@ -154,52 +175,43 @@ const roleProfiles: RoleProfile[] = [
     certDuration: "6 Months (180 Days)",
     certCode: "QYN-INT-FN6M",
   },
-  {
-    id: "dev",
-    label: "Software Dev",
-    domain: "Engineering",
-    score: 88,
-    icon: Code2,
-    metrics: [
-      { name: "Backend & REST APIs", pct: 92, color: "bg-[#7C3AED]" },
-      { name: "Frontend & UI Architecture", pct: 86, color: "bg-[#06B6D4]" },
-      { name: "Databases & Optimization", pct: 94, color: "bg-[#10B981]" },
-      { name: "System Design & DSA", pct: 74, color: "bg-[#F59E0B]" },
-    ],
-    aiTip: "Solve 2 practical problem-solving challenges and practice system trade-offs in mock interviews.",
-    interviewRole: "Software Engineer • Intermediate",
-    interviewQ: "“How would you design a rate limiter to protect a public API from sudden traffic spikes?”",
-    interviewScore: "8.8 / 10",
-    interviewFeedback: "Clean token-bucket explanation with Redis backing. Tip: mention edge-case handling and graceful 429 headers.",
-    certTitle: "Full Stack Engineering Internship",
-    certDuration: "6 Months (180 Days)",
-    certCode: "QYN-INT-FS6M",
-  },
 ];
 
 const careerStrip = [
+  "Web Developer",
+  "Full Stack Developer",
   "Data Analyst",
   "AI & ML Engineer",
-  "HR Executive",
-  "Financial Analyst",
-  "Digital Marketer",
-  "UI/UX Designer",
-  "Software Developer",
-  "Cloud Architect",
+  "Cloud & DevOps",
   "Cybersecurity Analyst",
+  "HR Executive",
+  "Digital Marketer",
+  "Financial Analyst",
+  "UI/UX Designer",
   "Product Manager",
   "Civil & Mechanical",
   "Sales & Business Dev",
   "Banking & Audit",
-  "Teaching & EdTech",
 ];
 
 const skillGroups = [
+  {
+    id: "web-dev",
+    label: "Web & Software Dev",
+    icon: Code2,
+    skills: ["HTML & CSS", "JavaScript", "TypeScript", "React.js", "Next.js", "Angular", "Tailwind CSS", "ASP.NET Core", "C# & .NET", "Node.js", "Java", "Python"],
+  },
   {
     id: "data-ai",
     label: "Data & AI",
     icon: LineChart,
     skills: ["Data Analysis", "Power BI", "Tableau", "Excel", "Statistics", "Business Analyst", "Machine Learning", "Generative AI", "LLMs & RAG", "Prompt Engineering", "Deep Learning", "Computer Vision"],
+  },
+  {
+    id: "cloud-db",
+    label: "Cloud, DevOps & DB",
+    icon: Cloud,
+    skills: ["SQL Server", "MySQL", "PostgreSQL", "MongoDB", "AWS & Azure", "Docker & Kubernetes", "CI/CD", "Cybersecurity", "OWASP", "System Design", "Data Structures", "Git & GitHub"],
   },
   {
     id: "business-hr",
@@ -212,18 +224,6 @@ const skillGroups = [
     label: "Finance, Design & Core",
     icon: Palette,
     skills: ["Accounting", "Financial Analysis", "Banking & Insurance", "Taxation & Audit", "UI/UX Design", "Figma", "Graphic Design", "Product Design", "Civil Engineering", "Mechanical Engineering", "Electrical Engineering", "Teaching & Aptitudes"],
-  },
-  {
-    id: "tech-cloud",
-    label: "Software, Cloud & Sec",
-    icon: Cloud,
-    skills: ["Python", "C# & .NET", "Java", "JavaScript", "TypeScript", "React.js & Next.js", "AWS & Azure", "Docker & Kubernetes", "Cybersecurity", "OWASP", "System Design", "Testing & QA"],
-  },
-  {
-    id: "db-cs",
-    label: "Databases & Analytics",
-    icon: Database,
-    skills: ["SQL Server", "MySQL", "PostgreSQL", "MongoDB", "Data Engineering", "ETL & Warehousing", "Data Visualization", "Data Structures", "Algorithms", "REST APIs", "Git & GitHub", "DBMS"],
   },
 ];
 
@@ -253,7 +253,7 @@ const previewTabs = [
 ] as const;
 
 export default function HomePage() {
-  const [activeRoleId, setActiveRoleId] = useState<string>("data");
+  const [activeRoleId, setActiveRoleId] = useState<string>("dev");
   const [activeTab, setActiveTab] = useState<(typeof previewTabs)[number]["id"]>("assessment");
   const [activeSkillGroup, setActiveSkillGroup] = useState(skillGroups[0].id);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -294,7 +294,7 @@ export default function HomePage() {
               </h1>
 
               <p className="text-base text-[var(--text-secondary)] max-w-lg mx-auto lg:mx-0 leading-relaxed">
-                Whether you&apos;re aiming for <strong>Data Analytics</strong>, <strong>AI</strong>, <strong>HR</strong>, <strong>Marketing</strong>, <strong>Finance</strong>, <strong>Design</strong>, or <strong>Software</strong> — assess your skills, practice live AI interviews, complete virtual internships, and earn QR-verified proof.
+                Start with <strong>Web Development</strong> &amp; <strong>Software</strong> — and seamlessly master <strong>Data Analytics</strong>, <strong>AI</strong>, <strong>HR</strong>, <strong>Marketing</strong>, <strong>Finance</strong> &amp; <strong>Design</strong> with assessments, live AI interviews, internships, and QR-verified proof.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">

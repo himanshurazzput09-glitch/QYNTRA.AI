@@ -8,6 +8,7 @@ import { QyntraLogo } from "@/components/QyntraLogo";
 import { Menu, X, Sun, Moon, LayoutDashboard, ArrowRight, LogOut, Sparkles } from "lucide-react";
 
 const navLinks = [
+  { href: "/", label: "Home" },
   { href: "/features", label: "Features" },
   { href: "/how-it-works", label: "How It Works" },
   { href: "/learning-paths", label: "Paths" },
