@@ -16,7 +16,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "QYNTRA AI — AI-Powered Skill Assessment & Personalized Learning",
   description:
-    "Assess your technical skills, discover strengths, close knowledge gaps, practice coding & AI interviews, and accelerate your career with QYNTRA AI.",
+    "Assess your skills, practice live AI interviews across 152+ roles, complete virtual internships, and earn QR-verified certificates with QYNTRA AI.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/qyntra-logo.png", type: "image/png" },
+    ],
+    shortcut: "/qyntra-logo.png",
+    apple: "/qyntra-logo.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
