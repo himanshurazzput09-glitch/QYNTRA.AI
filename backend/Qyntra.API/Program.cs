@@ -91,6 +91,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEmailService, SmtpEmailService>();
 builder.Services.AddHttpClient<IGeminiAIService, GeminiAIService>();
 builder.Services.AddHttpClient<ITutorService, TutorService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddHttpClient<ICommunicationCoachService, CommunicationCoachService>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<ISandboxedCodeRunner, SandboxedCodeRunner>();
 builder.Services.AddScoped<ICertificatePdfService, CertificatePdfService>();
 
@@ -188,6 +189,51 @@ using (var scope = app.Services.CreateScope())
                 PracticeIncorrect INT NOT NULL DEFAULT 0,
                 PracticeScore FLOAT NOT NULL DEFAULT 0,
                 LastStudiedAt DATETIME2 NOT NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('CommunicationSessions', 'U') IS NULL
+            CREATE TABLE CommunicationSessions (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Mode NVARCHAR(40) NOT NULL DEFAULT 'conversation',
+                Topic NVARCHAR(160) NOT NULL,
+                Level NVARCHAR(30) NOT NULL DEFAULT 'beginner',
+                Language NVARCHAR(20) NOT NULL DEFAULT 'hinglish',
+                Status NVARCHAR(30) NOT NULL DEFAULT 'Active',
+                DurationSeconds INT NOT NULL DEFAULT 0,
+                TurnsCount INT NOT NULL DEFAULT 0,
+                VocabularyCount INT NOT NULL DEFAULT 0,
+                GrammarEstimateAvg FLOAT NOT NULL DEFAULT 0,
+                FeedbackSummary NVARCHAR(MAX) NULL,
+                CompletedAt DATETIME2 NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('CommunicationTurns', 'U') IS NULL
+            CREATE TABLE CommunicationTurns (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                SessionId UNIQUEIDENTIFIER NOT NULL,
+                Role NVARCHAR(20) NOT NULL,
+                OriginalText NVARCHAR(MAX) NOT NULL,
+                CorrectedText NVARCHAR(MAX) NULL,
+                HasCorrection BIT NOT NULL DEFAULT 0,
+                MistakeExplanation NVARCHAR(MAX) NULL,
+                VocabularyTipsJson NVARCHAR(MAX) NULL,
+                PracticeExamplesJson NVARCHAR(MAX) NULL,
+                PronunciationTip NVARCHAR(MAX) NULL,
+                FluencyNote NVARCHAR(MAX) NULL,
+                NextExercise NVARCHAR(MAX) NULL,
+                GrammarEstimate FLOAT NULL,
+                WasVoiceInput BIT NOT NULL DEFAULT 0,
+                WordCount INT NOT NULL DEFAULT 0,
+                IsError BIT NOT NULL DEFAULT 0,
                 CreatedAt DATETIME2 NOT NULL,
                 UpdatedAt DATETIME2 NOT NULL,
                 IsDeleted BIT NOT NULL DEFAULT 0,

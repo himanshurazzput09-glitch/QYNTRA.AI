@@ -48,6 +48,8 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
     public DbSet<TutorMessage> TutorMessages => Set<TutorMessage>();
     public DbSet<TutorLearningProgress> TutorLearningProgress => Set<TutorLearningProgress>();
+    public DbSet<CommunicationSession> CommunicationSessions => Set<CommunicationSession>();
+    public DbSet<CommunicationTurn> CommunicationTurns => Set<CommunicationTurn>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -96,6 +98,22 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
             e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(p => new { p.UserId, p.Topic }).IsUnique();
             e.HasQueryFilter(p => !p.IsDeleted);
+        });
+
+        builder.Entity<CommunicationSession>(e =>
+        {
+            e.ToTable("CommunicationSessions");
+            e.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.UserId, s.CreatedAt });
+            e.HasQueryFilter(s => !s.IsDeleted);
+        });
+
+        builder.Entity<CommunicationTurn>(e =>
+        {
+            e.ToTable("CommunicationTurns");
+            e.HasOne(t => t.Session).WithMany(s => s.Turns).HasForeignKey(t => t.SessionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(t => new { t.SessionId, t.CreatedAt });
+            e.HasQueryFilter(t => !t.IsDeleted);
         });
 
         builder.Entity<RefreshToken>(e =>

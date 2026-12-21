@@ -12,6 +12,7 @@ import {
   Brain,
   Code2,
   GraduationCap,
+  MessageCircleHeart,
   MessageSquareCode,
   Compass,
   BookOpen,
@@ -32,6 +33,7 @@ import {
 const studentNav = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/tutor", label: "AI Tutor", icon: GraduationCap },
+  { href: "/dashboard/communication", label: "English Coach", icon: MessageCircleHeart },
   { href: "/dashboard/assessments", label: "Skill Assessment", icon: Brain },
   { href: "/dashboard/coding", label: "Coding Challenges", icon: Code2 },
   { href: "/dashboard/interview", label: "AI Interview", icon: MessageSquareCode },
