@@ -5,6 +5,7 @@ namespace Qyntra.Domain.Entities;
 public class ConnectUserSetting : BaseEntity
 {
     public Guid UserId { get; set; }
+    public string? Handle { get; set; }
     public bool IsOnline { get; set; }
     public DateTime LastSeenAt { get; set; } = DateTime.UtcNow;
     public bool ShowLastSeen { get; set; } = true;

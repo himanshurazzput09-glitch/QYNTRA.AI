@@ -25,6 +25,15 @@ public record UpdateConnectPrivacyRequest(
     bool ShowOnlineStatus
 );
 
+public record ConnectHandleDto(
+    string Handle,
+    bool IsCustom
+);
+
+public record UpdateConnectHandleRequest(
+    [Required, MinLength(3), MaxLength(24)] string Handle
+);
+
 public record StartDirectChatRequest(
     [Required] Guid TargetUserId
 );

@@ -274,6 +274,8 @@ using (var scope = app.Services.CreateScope())
                 IsDeleted BIT NOT NULL DEFAULT 0,
                 DeletedAt DATETIME2 NULL
             );
+            IF COL_LENGTH('ConnectUserSettings', 'Handle') IS NULL
+                ALTER TABLE ConnectUserSettings ADD Handle NVARCHAR(40) NULL;
 
             IF OBJECT_ID('ConnectConversations', 'U') IS NULL
             CREATE TABLE ConnectConversations (

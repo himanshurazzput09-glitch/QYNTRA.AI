@@ -146,6 +146,9 @@ export default function QyntraConnectPage() {
   const [groupMembers, setGroupMembers] = useState<string[]>([]);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [privacy, setPrivacy] = useState({ showLastSeen: true, showOnlineStatus: true });
+  const [myHandle, setMyHandle] = useState("");
+  const [handleInput, setHandleInput] = useState("");
+  const [savingHandle, setSavingHandle] = useState(false);
   const [forwardMsg, setForwardMsg] = useState<Message | null>(null);
   const [deleteConvId, setDeleteConvId] = useState<string | null>(null);
 
@@ -205,6 +208,12 @@ export default function QyntraConnectPage() {
     loadConversations();
     apiFetch<{ showLastSeen: boolean; showOnlineStatus: boolean }>("/api/connect/privacy")
       .then(setPrivacy)
+      .catch(() => {});
+    apiFetch<{ handle: string; isCustom: boolean }>("/api/connect/my-handle")
+      .then((h) => {
+        setMyHandle(h.handle);
+        setHandleInput(h.handle);
+      })
       .catch(() => {});
 
     const token = typeof window !== "undefined" ? localStorage.getItem("qyntra_access_token") : null;
@@ -483,6 +492,28 @@ export default function QyntraConnectPage() {
     }
   };
 
+  const saveHandle = async () => {
+    const cleaned = handleInput.trim().replace(/^@+/, "").toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(cleaned)) {
+      showToast("Username must be 3–24 chars (letters, numbers, _).", "warning");
+      return;
+    }
+    setSavingHandle(true);
+    try {
+      const res = await apiFetch<{ handle: string; isCustom: boolean }>("/api/connect/my-handle", {
+        method: "PUT",
+        body: JSON.stringify({ handle: cleaned }),
+      });
+      setMyHandle(res.handle);
+      setHandleInput(res.handle);
+      showToast(`Username updated to @${res.handle}!`, "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not update username", "error");
+    } finally {
+      setSavingHandle(false);
+    }
+  };
+
   const savePrivacy = async () => {
     await apiFetch("/api/connect/privacy", { method: "PUT", body: JSON.stringify(privacy) });
     setShowPrivacy(false);
@@ -526,9 +557,21 @@ export default function QyntraConnectPage() {
           <aside className={`${activeId ? "hidden md:flex" : "flex"} flex-col w-full md:w-80 shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-secondary)]`}>
             <div className="p-3.5 border-b border-[var(--border-color)] space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h1 className="font-bold text-base">QYNTRA Connect</h1>
-                  <span className={`w-2 h-2 rounded-full ${connStatus === "live" ? "bg-[#10B981]" : connStatus === "connecting" ? "bg-amber-400" : "bg-red-400"}`} title={`Realtime: ${connStatus}`} />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-bold text-base">QYNTRA Connect</h1>
+                    <span className={`w-2 h-2 rounded-full ${connStatus === "live" ? "bg-[#10B981]" : connStatus === "connecting" ? "bg-amber-400" : "bg-red-400"}`} title={`Realtime: ${connStatus}`} />
+                  </div>
+                  {myHandle && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPrivacy(true)}
+                      className="text-[11px] font-mono text-[#06B6D4] hover:underline cursor-pointer"
+                      title="Click to edit your unique @username"
+                    >
+                      @{myHandle}
+                    </button>
+                  )}
                 </div>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={requestBrowserNotifications} className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer" title="Enable Browser Notifications">
@@ -992,7 +1035,7 @@ export default function QyntraConnectPage() {
                 setContactSearch(e.target.value);
                 void loadContacts(e.target.value);
               }}
-              placeholder="Search QYNTRA users by name or skill..."
+              placeholder="Search by @username, name, or skill..."
               className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm"
             />
             <div className="max-h-72 overflow-y-auto space-y-1.5">
@@ -1008,7 +1051,7 @@ export default function QyntraConnectPage() {
                   >
                     <div>
                       <div className="font-semibold text-sm">{c.displayName}</div>
-                      <div className="text-xs text-[var(--text-secondary)]">{c.handle}{c.targetRole ? ` • ${c.targetRole}` : ""}</div>
+                      <div className="text-xs text-[#06B6D4] font-mono">{c.handle}{c.targetRole ? <span className="text-[var(--text-secondary)] font-sans"> • {c.targetRole}</span> : null}</div>
                     </div>
                     <UserPlus className="w-4 h-4 text-[#06B6D4]" />
                   </button>
@@ -1050,13 +1093,47 @@ export default function QyntraConnectPage() {
         </div>
       )}
 
-      {/* Privacy Modal */}
+      {/* Username & Privacy Modal */}
       {showPrivacy && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="surface-card rounded-2xl w-full max-w-sm p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold">Privacy Settings</h3>
+              <h3 className="font-bold">Username &amp; Privacy</h3>
               <button type="button" onClick={() => setShowPrivacy(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="space-y-2 pb-3 border-b border-[var(--border-color)]">
+              <label className="block text-xs font-semibold text-[var(--text-secondary)]">Your Unique @username</label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-2.5 text-sm font-mono text-[#06B6D4]">@</span>
+                  <input
+                    value={handleInput}
+                    onChange={(e) => setHandleInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))}
+                    placeholder="your_username"
+                    className="w-full pl-7 pr-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm font-mono focus:outline-none focus:border-[#7C3AED]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={savingHandle}
+                  onClick={saveHandle}
+                  className="px-3.5 py-2 rounded-xl bg-[#06B6D4] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {savingHandle ? "..." : "Save"}
+                </button>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                <span>Letters, numbers &amp; _ (3–24 chars)</span>
+                {myHandle && (
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(`@${myHandle}`).then(() => showToast(`Copied @${myHandle}`, "success"))}
+                    className="text-[#06B6D4] font-semibold hover:underline cursor-pointer"
+                  >
+                    Copy
+                  </button>
+                )}
+              </div>
             </div>
             <label className="flex items-center justify-between text-sm cursor-pointer">
               <span>Show Online Status</span>

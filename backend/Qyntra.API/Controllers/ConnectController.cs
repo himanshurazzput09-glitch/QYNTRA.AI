@@ -44,12 +44,53 @@ public class ConnectController : ControllerBase
 
     private Guid Me => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    private static string MakeHandle(Guid id, string fullName)
+    private static string ResolveHandle(Guid id, string fullName, string? customHandle)
     {
+        if (!string.IsNullOrWhiteSpace(customHandle))
+            return $"@{customHandle.Trim().TrimStart('@').ToLowerInvariant()}";
         var slug = new string(fullName.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         if (slug.Length > 12) slug = slug[..12];
         if (string.IsNullOrEmpty(slug)) slug = "learner";
         return $"@{slug}_{id.ToString("N")[..4]}";
+    }
+
+    [HttpGet("my-handle")]
+    public async Task<ActionResult<ConnectHandleDto>> GetMyHandle()
+    {
+        var me = Me;
+        var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == me);
+        var st = await _db.ConnectUserSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == me);
+        var isCustom = !string.IsNullOrWhiteSpace(st?.Handle);
+        var handle = ResolveHandle(me, user.FullName, st?.Handle).TrimStart('@');
+        return Ok(new ConnectHandleDto(handle, isCustom));
+    }
+
+    [HttpPut("my-handle")]
+    public async Task<ActionResult<ConnectHandleDto>> UpdateMyHandle([FromBody] UpdateConnectHandleRequest req)
+    {
+        var cleaned = req.Handle.Trim().TrimStart('@').ToLowerInvariant();
+        if (cleaned.Length < 3 || cleaned.Length > 24 || !cleaned.All(c => char.IsLetterOrDigit(c) || c == '_'))
+            return BadRequest(new { message = "Username must be 3–24 characters using only lowercase letters, numbers, or underscore (_)." });
+
+        var me = Me;
+        var taken = await _db.ConnectUserSettings.AsNoTracking()
+            .AnyAsync(s => s.UserId != me && s.Handle != null && s.Handle.ToLower() == cleaned);
+        if (taken)
+            return Conflict(new { message = $"@{cleaned} is already taken. Try another unique username." });
+
+        var st = await _db.ConnectUserSettings.FirstOrDefaultAsync(s => s.UserId == me);
+        if (st == null)
+        {
+            st = new ConnectUserSetting { UserId = me, Handle = cleaned };
+            _db.ConnectUserSettings.Add(st);
+        }
+        else
+        {
+            st.Handle = cleaned;
+            st.UpdatedAt = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync();
+        return Ok(new ConnectHandleDto(cleaned, true));
     }
 
     private static Dictionary<string, List<Guid>> ParseReactions(string? json)
@@ -70,10 +111,16 @@ public class ConnectController : ControllerBase
             .ToListAsync();
 
         var q = _db.Users.Include(u => u.Profile).AsNoTracking().Where(u => u.Id != me && u.IsActive);
-        if (!string.IsNullOrWhiteSpace(search))
+        var term = (search ?? string.Empty).Trim().TrimStart('@').ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(term))
         {
-            var term = search.Trim().ToLowerInvariant();
-            q = q.Where(u => u.FullName.ToLower().Contains(term) ||
+            var matchedUserIdsByHandle = await _db.ConnectUserSettings.AsNoTracking()
+                .Where(s => s.Handle != null && s.Handle.ToLower().Contains(term))
+                .Select(s => s.UserId)
+                .ToListAsync();
+
+            q = q.Where(u => matchedUserIdsByHandle.Contains(u.Id) ||
+                             u.FullName.ToLower().Contains(term) ||
                              (u.Profile != null && u.Profile.TargetRole != null && u.Profile.TargetRole.ToLower().Contains(term)) ||
                              (u.Profile != null && u.Profile.CurrentRole != null && u.Profile.CurrentRole.ToLower().Contains(term)));
         }
@@ -90,10 +137,14 @@ public class ConnectController : ControllerBase
             var isOnline = st != null && st.ShowOnlineStatus && st.IsOnline;
             var lastSeen = st != null && st.ShowLastSeen ? st.LastSeenAt : (DateTime?)null;
             return new ConnectUserProfileDto(
-                u.Id, u.FullName, MakeHandle(u.Id, u.FullName),
+                u.Id, u.FullName, ResolveHandle(u.Id, u.FullName, st?.Handle),
                 u.Profile?.AvatarUrl, u.Profile?.Bio, u.Profile?.CurrentRole, u.Profile?.TargetRole,
                 isOnline, lastSeen, blockedIds.Contains(u.Id));
-        }).ToList();
+        })
+        .OrderByDescending(x => !string.IsNullOrEmpty(term) && x.Handle.TrimStart('@').Equals(term, StringComparison.OrdinalIgnoreCase))
+        .ThenByDescending(x => !string.IsNullOrEmpty(term) && x.Handle.TrimStart('@').StartsWith(term, StringComparison.OrdinalIgnoreCase))
+        .ThenBy(x => x.DisplayName)
+        .ToList();
 
         return Ok(result);
     }
@@ -157,7 +208,7 @@ public class ConnectController : ControllerBase
                 settings.TryGetValue(cp.UserId, out var st);
                 var online = st != null && st.ShowOnlineStatus && st.IsOnline;
                 var seen = st != null && st.ShowLastSeen ? st.LastSeenAt : (DateTime?)null;
-                return new ConnectParticipantDto(cp.UserId, cp.User.FullName, MakeHandle(cp.UserId, cp.User.FullName),
+                return new ConnectParticipantDto(cp.UserId, cp.User.FullName, ResolveHandle(cp.UserId, cp.User.FullName, st?.Handle),
                     cp.User.Profile?.AvatarUrl, cp.Role, online, seen, cp.LastReadAt);
             }).ToList();
 
