@@ -41,7 +41,9 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<LoginResult>;
   verifyAdminOtp: (email: string, code: string) => Promise<User>;
-  register: (fullName: string, email: string, password: string, role?: string) => Promise<User>;
+  verifyRegisterOtp: (email: string, code: string) => Promise<User>;
+  resendOtp: (email: string) => Promise<LoginResult>;
+  register: (fullName: string, email: string, password: string, role?: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -152,15 +154,59 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return data.user;
   };
 
-  const register = async (fullName: string, email: string, password: string, role = "Student") => {
-    const data = await apiFetch<{ accessToken: string; refreshToken: string; user: User }>("/api/auth/register", {
+  const verifyRegisterOtp = async (email: string, code: string) => {
+    const data = await apiFetch<{ accessToken: string; refreshToken: string; user: User }>("/api/auth/verify-register-otp", {
       method: "POST",
-      body: JSON.stringify({ fullName, email, password, role }),
+      body: JSON.stringify({ email, code }),
     });
     setTokens(data.accessToken, data.refreshToken);
     localStorage.setItem("qyntra_user", JSON.stringify(data.user));
     setUser(data.user);
     return data.user;
+  };
+
+  const resendOtp = async (email: string): Promise<LoginResult> => {
+    const data = await apiFetch<{
+      user: User;
+      requiresOtp?: boolean;
+      otpMessage?: string;
+      devOtpPreview?: string;
+    }>("/api/auth/resend-otp", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+    return {
+      requiresOtp: true,
+      email: data.user.email,
+      otpMessage: data.otpMessage,
+      devOtpPreview: data.devOtpPreview,
+    };
+  };
+
+  const register = async (fullName: string, email: string, password: string, role = "Student"): Promise<LoginResult> => {
+    const data = await apiFetch<{
+      accessToken: string;
+      refreshToken: string;
+      user: User;
+      requiresOtp?: boolean;
+      otpMessage?: string;
+      devOtpPreview?: string;
+    }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ fullName, email, password, role }),
+    });
+    if (data.requiresOtp) {
+      return {
+        requiresOtp: true,
+        email: data.user.email,
+        otpMessage: data.otpMessage,
+        devOtpPreview: data.devOtpPreview,
+      };
+    }
+    setTokens(data.accessToken, data.refreshToken);
+    localStorage.setItem("qyntra_user", JSON.stringify(data.user));
+    setUser(data.user);
+    return { user: data.user };
   };
 
   const logout = async () => {
@@ -187,7 +233,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
       <ToastContext.Provider value={{ showToast }}>
-        <AuthContext.Provider value={{ user, loading, login, verifyAdminOtp, register, logout, refreshUser }}>
+        <AuthContext.Provider value={{ user, loading, login, verifyAdminOtp, verifyRegisterOtp, resendOtp, register, logout, refreshUser }}>
           {children}
           <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
             {toasts.map((t) => (

@@ -38,13 +38,14 @@ public class AuthService : IAuthService
         // Only Student or Instructor can self-register; Admin is provisioned by Admins
         var allowedRole = request.Role.Equals("Instructor", StringComparison.OrdinalIgnoreCase) ? "Instructor" : "Student";
 
+        var email = request.Email.Trim().ToLowerInvariant();
         var user = new ApplicationUser
         {
-            UserName = request.Email.Trim().ToLowerInvariant(),
-            Email = request.Email.Trim().ToLowerInvariant(),
+            UserName = email,
+            Email = email,
             FullName = request.FullName.Trim(),
             IsActive = true,
-            EmailConfirmed = true // Auto-confirm in dev/demo; verification token endpoint also available
+            EmailConfirmed = false
         };
 
         var result = await _userManager.CreateAsync(user, request.Password);
@@ -83,7 +84,39 @@ public class AuthService : IAuthService
         });
         await _db.SaveChangesAsync();
 
-        return await IssueTokensAsync(user, allowedRole, profile, ipAddress, userAgent);
+        var otp = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
+        await _email.SendEmailAsync(
+            user.Email!,
+            "QYNTRA AI — Verify Your Email Address",
+            $"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px'>" +
+            $"<h2 style='color:#0f172a;margin:0 0 8px'>Welcome to QYNTRA AI</h2>" +
+            $"<p style='color:#475569;font-size:14px'>Hello <strong>{user.FullName}</strong>,</p>" +
+            $"<p style='color:#475569;font-size:14px'>Use the 6-digit verification code below to confirm your email and activate your account:</p>" +
+            $"<div style='margin:20px 0;padding:16px;text-align:center;background:#f1f5f9;border-radius:12px;font-size:28px;font-weight:700;letter-spacing:8px;color:#7c3aed'>{otp}</div>" +
+            $"<p style='color:#64748b;font-size:12px'>This code expires shortly. If you did not create this account, you can safely ignore this email.</p></div>");
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "RegisterOtpSent",
+            EntityName = "Users",
+            EntityId = user.Id.ToString(),
+            Details = $"OTP sent to {user.Email}",
+            IpAddress = ipAddress
+        });
+        await _db.SaveChangesAsync();
+
+        return new AuthResponse(
+            string.Empty,
+            string.Empty,
+            DateTime.UtcNow,
+            MapUserDto(user, allowedRole, profile),
+            RequiresOtp: true,
+            OtpMessage: _email.IsConfigured
+                ? $"A 6-digit verification code has been sent to {user.Email}. Please check your Gmail inbox (and Spam folder)."
+                : "SMTP not configured locally—use the dev verification code shown below.",
+            DevOtpPreview: _email.IsConfigured ? null : otp
+        );
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, string? ipAddress, string? userAgent)
@@ -129,6 +162,31 @@ public class AuthService : IAuthService
                 OtpMessage: _email.IsConfigured
                     ? $"Verification code sent to {user.Email}. Enter the 6-digit code to open Admin Console."
                     : $"SMTP not configured yet—use this dev verification code (configure Email:SmtpUser & Email:SmtpPass in appsettings.json for real Gmail delivery).",
+                DevOtpPreview: _email.IsConfigured ? null : otp
+            );
+        }
+
+        if (!user.EmailConfirmed)
+        {
+            var otp = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
+            await _email.SendEmailAsync(
+                user.Email!,
+                "QYNTRA AI — Verify Your Email Address",
+                $"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px'>" +
+                $"<h2 style='color:#0f172a;margin:0 0 8px'>Verify Your Email</h2>" +
+                $"<p style='color:#475569;font-size:14px'>Hello <strong>{user.FullName}</strong>,</p>" +
+                $"<p style='color:#475569;font-size:14px'>Please enter this 6-digit code to verify your email and sign in:</p>" +
+                $"<div style='margin:20px 0;padding:16px;text-align:center;background:#f1f5f9;border-radius:12px;font-size:28px;font-weight:700;letter-spacing:8px;color:#7c3aed'>{otp}</div></div>");
+
+            return new AuthResponse(
+                string.Empty,
+                string.Empty,
+                DateTime.UtcNow,
+                MapUserDto(user, role, user.Profile),
+                RequiresOtp: true,
+                OtpMessage: _email.IsConfigured
+                    ? $"Your email is not verified yet. We sent a fresh 6-digit code to {user.Email}."
+                    : "SMTP not configured locally—use the dev verification code shown below.",
                 DevOtpPreview: _email.IsConfigured ? null : otp
             );
         }
@@ -185,6 +243,71 @@ public class AuthService : IAuthService
         await _db.SaveChangesAsync();
 
         return await IssueTokensAsync(user, role, user.Profile, ipAddress, userAgent);
+    }
+
+    public async Task<AuthResponse> VerifyRegisterOtpAsync(VerifyAdminOtpRequest request, string? ipAddress, string? userAgent)
+    {
+        var user = await _userManager.Users
+            .Include(u => u.Profile)
+            .FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLowerInvariant());
+
+        if (user == null || !user.IsActive)
+            throw new UnauthorizedAccessException("Account not found or deactivated.");
+
+        var validOtp = await _userManager.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider, request.Code.Trim());
+        if (!validOtp)
+            throw new UnauthorizedAccessException("Invalid or expired 6-digit verification code.");
+
+        user.EmailConfirmed = true;
+        await _userManager.UpdateAsync(user);
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "EmailVerified",
+            EntityName = "Users",
+            EntityId = user.Id.ToString(),
+            IpAddress = ipAddress
+        });
+        await _db.SaveChangesAsync();
+
+        var roles = await _userManager.GetRolesAsync(user);
+        var role = roles.FirstOrDefault() ?? "Student";
+        return await IssueTokensAsync(user, role, user.Profile, ipAddress, userAgent);
+    }
+
+    public async Task<AuthResponse> ResendVerificationOtpAsync(ResendOtpRequest request)
+    {
+        var user = await _userManager.Users
+            .Include(u => u.Profile)
+            .FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLowerInvariant());
+
+        if (user == null || !user.IsActive)
+            throw new InvalidOperationException("No active account found with this email.");
+
+        var otp = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
+        await _email.SendEmailAsync(
+            user.Email!,
+            "QYNTRA AI — Your New Verification Code",
+            $"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px'>" +
+            $"<h2 style='color:#0f172a;margin:0 0 8px'>New Verification Code</h2>" +
+            $"<p style='color:#475569;font-size:14px'>Hello <strong>{user.FullName}</strong>,</p>" +
+            $"<p style='color:#475569;font-size:14px'>Here is your fresh 6-digit verification code:</p>" +
+            $"<div style='margin:20px 0;padding:16px;text-align:center;background:#f1f5f9;border-radius:12px;font-size:28px;font-weight:700;letter-spacing:8px;color:#7c3aed'>{otp}</div></div>");
+
+        var roles = await _userManager.GetRolesAsync(user);
+        var role = roles.FirstOrDefault() ?? "Student";
+        return new AuthResponse(
+            string.Empty,
+            string.Empty,
+            DateTime.UtcNow,
+            MapUserDto(user, role, user.Profile),
+            RequiresOtp: true,
+            OtpMessage: _email.IsConfigured
+                ? $"A fresh 6-digit code was sent to {user.Email}. Check your Gmail inbox (or Spam folder)."
+                : "SMTP not configured locally—use the dev verification code shown below.",
+            DevOtpPreview: _email.IsConfigured ? null : otp
+        );
     }
 
     public async Task<AuthResponse> RefreshTokenAsync(string refreshToken, string? ipAddress, string? userAgent)

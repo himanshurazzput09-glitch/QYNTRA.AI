@@ -49,6 +49,10 @@ public record VerifyAdminOtpRequest(
     [Required, MinLength(6), MaxLength(6)] string Code
 );
 
+public record ResendOtpRequest(
+    [Required, EmailAddress] string Email
+);
+
 public record UserDto(
     Guid Id,
     string FullName,

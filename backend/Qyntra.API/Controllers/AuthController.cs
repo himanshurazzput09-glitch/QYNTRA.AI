@@ -40,6 +40,20 @@ public class AuthController : ControllerBase
         return Ok(await _authService.VerifyAdminOtpAsync(request, ip, ua));
     }
 
+    [HttpPost("verify-register-otp")]
+    public async Task<ActionResult<AuthResponse>> VerifyRegisterOtp([FromBody] VerifyAdminOtpRequest request)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ua = Request.Headers.UserAgent.ToString();
+        return Ok(await _authService.VerifyRegisterOtpAsync(request, ip, ua));
+    }
+
+    [HttpPost("resend-otp")]
+    public async Task<ActionResult<AuthResponse>> ResendOtp([FromBody] ResendOtpRequest request)
+    {
+        return Ok(await _authService.ResendVerificationOtpAsync(request));
+    }
+
     [HttpPost("refresh")]
     public async Task<ActionResult<AuthResponse>> Refresh([FromBody] RefreshTokenRequest request)
     {

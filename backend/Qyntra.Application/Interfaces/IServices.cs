@@ -8,6 +8,8 @@ public interface IAuthService
     Task<AuthResponse> RegisterAsync(RegisterRequest request, string? ipAddress, string? userAgent);
     Task<AuthResponse> LoginAsync(LoginRequest request, string? ipAddress, string? userAgent);
     Task<AuthResponse> VerifyAdminOtpAsync(VerifyAdminOtpRequest request, string? ipAddress, string? userAgent);
+    Task<AuthResponse> VerifyRegisterOtpAsync(VerifyAdminOtpRequest request, string? ipAddress, string? userAgent);
+    Task<AuthResponse> ResendVerificationOtpAsync(ResendOtpRequest request);
     Task<AuthResponse> RefreshTokenAsync(string refreshToken, string? ipAddress, string? userAgent);
     Task LogoutAsync(Guid userId, string? refreshToken);
     Task<string> ForgotPasswordAsync(ForgotPasswordRequest request);
