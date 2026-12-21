@@ -14,12 +14,13 @@
 }
 
 .dark {
-  --bg-primary: #0b1020;
-  --bg-secondary: #111827;
-  --bg-elevated: #172033;
-  --border-color: rgba(255, 255, 255, 0.08);
-  --text-primary: #f9fafb;
-  --text-secondary: #9ca3af;
+  --bg-primary: #09090b;
+  --bg-secondary: #111115;
+  --bg-elevated: #191921;
+  --border-color: rgba(255, 255, 255, 0.09);
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  color-scheme: dark;
 }
 
 html {
@@ -35,24 +36,67 @@ body {
   overflow-x: hidden;
 }
 
+.dark body {
+  background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(124, 58, 237, 0.10), transparent 60%);
+  background-attachment: fixed;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--text-secondary);
-  opacity: 0.78;
+  opacity: 0.72;
+}
+
+/* Native dark select dropdowns & inputs */
+.dark select,
+.dark option {
+  background-color: #14141a;
+  color: #fafafa;
 }
 
 .surface-card {
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.dark .surface-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%), #111115;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .glass-panel {
-  background: rgba(17, 24, 39, 0.72);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 html:not(.dark) .glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+/* Clean minimal scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
