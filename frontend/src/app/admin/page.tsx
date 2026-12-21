@@ -72,6 +72,18 @@ interface AssessmentOpt {
   skillName: string;
 }
 
+interface AdminTutorAnalytics {
+  totalTutorUsers: number;
+  dailyActiveUsers: number;
+  totalQuestions: number;
+  totalConversations: number;
+  errorCount: number;
+  modelConfigured: string;
+  aiApiKeyConfigured: boolean;
+  dailyMessageLimitPerUser: number;
+  popularSubjects: { subject: string; count: number }[];
+}
+
 export default function AdminPage() {
   const { user, refreshUser } = useAuth();
   const { showToast } = useToast();
@@ -82,6 +94,7 @@ export default function AdminPage() {
   const [courses, setCourses] = useState<AdminCourse[]>([]);
   const [skillCats, setSkillCats] = useState<SkillCat[]>([]);
   const [assessments, setAssessments] = useState<AssessmentOpt[]>([]);
+  const [tutorStats, setTutorStats] = useState<AdminTutorAnalytics | null>(null);
 
   const [newCourseCatId, setNewCourseCatId] = useState("");
   const [newCourseTitle, setNewCourseTitle] = useState("");
@@ -122,8 +135,9 @@ export default function AdminPage() {
       apiFetch<AdminCourse[]>("/api/courses").catch(() => [] as AdminCourse[]),
       apiFetch<SkillCat[]>("/api/skills").catch(() => [] as SkillCat[]),
       apiFetch<AssessmentOpt[]>("/api/assessments").catch(() => [] as AssessmentOpt[]),
+      apiFetch<AdminTutorAnalytics>("/api/admin/tutor-analytics").catch(() => null),
     ])
-      .then(([ov, us, cats, certList, intList, crsList, skCats, asmtList]) => {
+      .then(([ov, us, cats, certList, intList, crsList, skCats, asmtList, tStats]) => {
         setOverview(ov);
         setUsers(us);
         setInterviewCats(cats);
@@ -132,6 +146,7 @@ export default function AdminPage() {
         setCourses(crsList);
         setSkillCats(skCats);
         setAssessments(asmtList);
+        setTutorStats(tStats);
         if (cats[0] && !newRoleCatId) setNewRoleCatId(cats[0].id);
         if (skCats[0] && !newCourseCatId) setNewCourseCatId(skCats[0].id);
         if (asmtList[0] && !qAsmtId) setQAsmtId(asmtList[0].id);
@@ -274,6 +289,47 @@ export default function AdminPage() {
               <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New Password (optional)" className="px-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#7C3AED] text-white text-xs font-semibold">Update Admin Security</button>
             </form>
+          </div>
+
+          <div className="surface-card rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-base">AI Tutor Analytics (Privacy-Safe Aggregates)</h2>
+                <p className="text-xs text-[var(--text-secondary)]">Private student conversations are never exposed to admins.</p>
+              </div>
+              {tutorStats && (
+                <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${tutorStats.aiApiKeyConfigured ? "bg-[#10B981]/15 text-[#10B981]" : "bg-amber-500/15 text-amber-400"}`}>
+                  {tutorStats.modelConfigured} • {tutorStats.aiApiKeyConfigured ? "API Connected" : "API Key Missing"}
+                </span>
+              )}
+            </div>
+            {tutorStats && (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  {[
+                    { label: "Total Tutor Users", val: tutorStats.totalTutorUsers },
+                    { label: "Daily Active Users", val: tutorStats.dailyActiveUsers },
+                    { label: "Total Questions", val: tutorStats.totalQuestions },
+                    { label: "API Errors", val: tutorStats.errorCount },
+                    { label: "Free Limit / Day", val: tutorStats.dailyMessageLimitPerUser },
+                  ].map((item) => (
+                    <div key={item.label} className="p-3 rounded-xl bg-[var(--bg-elevated)]">
+                      <div className="text-[11px] text-[var(--text-secondary)]">{item.label}</div>
+                      <div className="text-lg font-bold mt-0.5">{item.val}</div>
+                    </div>
+                  ))}
+                </div>
+                {tutorStats.popularSubjects.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {tutorStats.popularSubjects.map((s) => (
+                      <span key={s.subject} className="px-2.5 py-1 rounded-full text-xs bg-[var(--bg-elevated)] border border-[var(--border-color)]">
+                        {s.subject}: <strong>{s.count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <div className="surface-card rounded-2xl p-6 space-y-4">

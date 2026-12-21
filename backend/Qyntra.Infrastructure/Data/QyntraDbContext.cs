@@ -45,6 +45,9 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     public DbSet<PaymentWebhook> PaymentWebhooks => Set<PaymentWebhook>();
     public DbSet<PaymentInvoice> PaymentInvoices => Set<PaymentInvoice>();
     public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
+    public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
+    public DbSet<TutorMessage> TutorMessages => Set<TutorMessage>();
+    public DbSet<TutorLearningProgress> TutorLearningProgress => Set<TutorLearningProgress>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -69,6 +72,30 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
             e.ToTable("UserProfiles");
             e.HasOne(p => p.User).WithOne(u => u.Profile).HasForeignKey<UserProfile>(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(p => p.UserId).IsUnique();
+        });
+
+        builder.Entity<TutorConversation>(e =>
+        {
+            e.ToTable("TutorConversations");
+            e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(c => new { c.UserId, c.UpdatedAt });
+            e.HasQueryFilter(c => !c.IsDeleted);
+        });
+
+        builder.Entity<TutorMessage>(e =>
+        {
+            e.ToTable("TutorMessages");
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages).HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasQueryFilter(m => !m.IsDeleted);
+        });
+
+        builder.Entity<TutorLearningProgress>(e =>
+        {
+            e.ToTable("TutorLearningProgress");
+            e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.UserId, p.Topic }).IsUnique();
+            e.HasQueryFilter(p => !p.IsDeleted);
         });
 
         builder.Entity<RefreshToken>(e =>

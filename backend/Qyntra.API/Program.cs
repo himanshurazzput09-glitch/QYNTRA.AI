@@ -67,6 +67,12 @@ builder.Services.AddRateLimiter(options =>
         opt.PermitLimit = 30;
         opt.QueueLimit = 2;
     });
+    options.AddFixedWindowLimiter("tutor", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 25;
+        opt.QueueLimit = 2;
+    });
 });
 
 // 4. CORS
@@ -84,6 +90,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEmailService, SmtpEmailService>();
 builder.Services.AddHttpClient<IGeminiAIService, GeminiAIService>();
+builder.Services.AddHttpClient<ITutorService, TutorService>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<ISandboxedCodeRunner, SandboxedCodeRunner>();
 builder.Services.AddScoped<ICertificatePdfService, CertificatePdfService>();
 
@@ -135,7 +142,57 @@ using (var scope = app.Services.CreateScope())
                 DeletedAt DATETIME2 NULL
             );
             IF COL_LENGTH('InternshipEnrollments', 'DeletedAt') IS NULL
-                ALTER TABLE InternshipEnrollments ADD DeletedAt DATETIME2 NULL;");
+                ALTER TABLE InternshipEnrollments ADD DeletedAt DATETIME2 NULL;
+
+            IF OBJECT_ID('TutorConversations', 'U') IS NULL
+            CREATE TABLE TutorConversations (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Title NVARCHAR(160) NOT NULL,
+                Mode NVARCHAR(40) NOT NULL DEFAULT 'learn',
+                Language NVARCHAR(20) NOT NULL DEFAULT 'hinglish',
+                Difficulty NVARCHAR(30) NOT NULL DEFAULT 'beginner',
+                Subject NVARCHAR(120) NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('TutorMessages', 'U') IS NULL
+            CREATE TABLE TutorMessages (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                ConversationId UNIQUEIDENTIFIER NOT NULL,
+                Role NVARCHAR(20) NOT NULL,
+                Content NVARCHAR(MAX) NOT NULL,
+                Mode NVARCHAR(40) NOT NULL DEFAULT 'learn',
+                AttachmentName NVARCHAR(160) NULL,
+                AttachmentMimeType NVARCHAR(80) NULL,
+                AttachmentSizeBytes BIGINT NULL,
+                HasImage BIT NOT NULL DEFAULT 0,
+                IsError BIT NOT NULL DEFAULT 0,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('TutorLearningProgress', 'U') IS NULL
+            CREATE TABLE TutorLearningProgress (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Topic NVARCHAR(120) NOT NULL,
+                QuestionsAsked INT NOT NULL DEFAULT 0,
+                PracticeCompleted INT NOT NULL DEFAULT 0,
+                PracticeCorrect INT NOT NULL DEFAULT 0,
+                PracticeIncorrect INT NOT NULL DEFAULT 0,
+                PracticeScore FLOAT NOT NULL DEFAULT 0,
+                LastStudiedAt DATETIME2 NOT NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );");
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
         await DatabaseSeeder.SeedAsync(db, userManager, roleManager);

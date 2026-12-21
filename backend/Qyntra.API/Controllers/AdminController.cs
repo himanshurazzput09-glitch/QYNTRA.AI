@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Qyntra.Application.DTOs;
+using Qyntra.Application.Interfaces;
 using Qyntra.Domain.Entities;
 using Qyntra.Infrastructure.Data;
 
@@ -16,12 +17,18 @@ public class AdminController : ControllerBase
 {
     private readonly QyntraDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ITutorService _tutorService;
 
-    public AdminController(QyntraDbContext db, UserManager<ApplicationUser> userManager)
+    public AdminController(QyntraDbContext db, UserManager<ApplicationUser> userManager, ITutorService tutorService)
     {
         _db = db;
         _userManager = userManager;
+        _tutorService = tutorService;
     }
+
+    [HttpGet("tutor-analytics")]
+    public async Task<ActionResult<AdminTutorAnalyticsDto>> GetTutorAnalytics()
+        => Ok(await _tutorService.GetAdminAnalyticsAsync());
 
     [HttpGet("overview")]
     public async Task<ActionResult<AdminDashboardDto>> GetOverview()
