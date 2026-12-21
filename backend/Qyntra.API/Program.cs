@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Qyntra.API.Hubs;
 using Qyntra.API.Middleware;
 using Qyntra.Application.Interfaces;
 using Qyntra.Domain.Entities;
@@ -53,6 +54,19 @@ builder.Services.AddAuthentication(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
         ClockSkew = TimeSpan.FromMinutes(1)
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/connect"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization();
@@ -72,6 +86,12 @@ builder.Services.AddRateLimiter(options =>
         opt.Window = TimeSpan.FromMinutes(1);
         opt.PermitLimit = 25;
         opt.QueueLimit = 2;
+    });
+    options.AddFixedWindowLimiter("connect", opt =>
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 60;
+        opt.QueueLimit = 4;
     });
 });
 
@@ -96,6 +116,7 @@ builder.Services.AddScoped<ISandboxedCodeRunner, SandboxedCodeRunner>();
 builder.Services.AddScoped<ICertificatePdfService, CertificatePdfService>();
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -238,6 +259,103 @@ using (var scope = app.Services.CreateScope())
                 UpdatedAt DATETIME2 NOT NULL,
                 IsDeleted BIT NOT NULL DEFAULT 0,
                 DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectUserSettings', 'U') IS NULL
+            CREATE TABLE ConnectUserSettings (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL UNIQUE,
+                IsOnline BIT NOT NULL DEFAULT 0,
+                LastSeenAt DATETIME2 NOT NULL,
+                ShowLastSeen BIT NOT NULL DEFAULT 1,
+                ShowOnlineStatus BIT NOT NULL DEFAULT 1,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectConversations', 'U') IS NULL
+            CREATE TABLE ConnectConversations (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                IsGroup BIT NOT NULL DEFAULT 0,
+                GroupName NVARCHAR(120) NULL,
+                GroupDescription NVARCHAR(400) NULL,
+                GroupAvatarUrl NVARCHAR(512) NULL,
+                CreatedByUserId UNIQUEIDENTIFIER NOT NULL,
+                LastMessageText NVARCHAR(512) NULL,
+                LastMessageAt DATETIME2 NULL,
+                LastMessageSenderId UNIQUEIDENTIFIER NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectParticipants', 'U') IS NULL
+            CREATE TABLE ConnectParticipants (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                ConversationId UNIQUEIDENTIFIER NOT NULL,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Role NVARCHAR(30) NOT NULL DEFAULT 'Member',
+                IsPinned BIT NOT NULL DEFAULT 0,
+                IsArchived BIT NOT NULL DEFAULT 0,
+                LastDeliveredAt DATETIME2 NULL,
+                LastReadAt DATETIME2 NULL,
+                JoinedAt DATETIME2 NOT NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectMessages', 'U') IS NULL
+            CREATE TABLE ConnectMessages (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                ConversationId UNIQUEIDENTIFIER NOT NULL,
+                SenderId UNIQUEIDENTIFIER NOT NULL,
+                Content NVARCHAR(MAX) NOT NULL,
+                MessageType NVARCHAR(30) NOT NULL DEFAULT 'text',
+                AttachmentUrl NVARCHAR(512) NULL,
+                AttachmentName NVARCHAR(256) NULL,
+                AttachmentMimeType NVARCHAR(120) NULL,
+                AttachmentSizeBytes BIGINT NULL,
+                ReplyToMessageId UNIQUEIDENTIFIER NULL,
+                IsForwarded BIT NOT NULL DEFAULT 0,
+                IsEdited BIT NOT NULL DEFAULT 0,
+                EditedAt DATETIME2 NULL,
+                IsDeletedForEveryone BIT NOT NULL DEFAULT 0,
+                ReactionsJson NVARCHAR(MAX) NOT NULL DEFAULT '{}',
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectBlockedUsers', 'U') IS NULL
+            CREATE TABLE ConnectBlockedUsers (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                BlockerUserId UNIQUEIDENTIFIER NOT NULL,
+                BlockedUserId UNIQUEIDENTIFIER NOT NULL,
+                Reason NVARCHAR(300) NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
+            );
+
+            IF OBJECT_ID('ConnectReports', 'U') IS NULL
+            CREATE TABLE ConnectReports (
+                Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                ReporterUserId UNIQUEIDENTIFIER NOT NULL,
+                ReportedUserId UNIQUEIDENTIFIER NULL,
+                ConversationId UNIQUEIDENTIFIER NULL,
+                MessageId UNIQUEIDENTIFIER NULL,
+                Reason NVARCHAR(600) NOT NULL,
+                CreatedAt DATETIME2 NOT NULL,
+                UpdatedAt DATETIME2 NOT NULL,
+                IsDeleted BIT NOT NULL DEFAULT 0,
+                DeletedAt DATETIME2 NULL
             );");
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
@@ -258,11 +376,13 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("QyntraCors");
+app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "Healthy", service = "QYNTRA AI API", timestamp = DateTime.UtcNow }));
 app.MapControllers();
+app.MapHub<ConnectHub>("/hubs/connect");
 
 app.Run();

@@ -50,6 +50,12 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
     public DbSet<TutorLearningProgress> TutorLearningProgress => Set<TutorLearningProgress>();
     public DbSet<CommunicationSession> CommunicationSessions => Set<CommunicationSession>();
     public DbSet<CommunicationTurn> CommunicationTurns => Set<CommunicationTurn>();
+    public DbSet<ConnectUserSetting> ConnectUserSettings => Set<ConnectUserSetting>();
+    public DbSet<ConnectConversation> ConnectConversations => Set<ConnectConversation>();
+    public DbSet<ConnectParticipant> ConnectParticipants => Set<ConnectParticipant>();
+    public DbSet<ConnectMessage> ConnectMessages => Set<ConnectMessage>();
+    public DbSet<ConnectBlockedUser> ConnectBlockedUsers => Set<ConnectBlockedUser>();
+    public DbSet<ConnectReport> ConnectReports => Set<ConnectReport>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -114,6 +120,52 @@ public class QyntraDbContext : IdentityDbContext<ApplicationUser, ApplicationRol
             e.HasOne(t => t.Session).WithMany(s => s.Turns).HasForeignKey(t => t.SessionId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(t => new { t.SessionId, t.CreatedAt });
             e.HasQueryFilter(t => !t.IsDeleted);
+        });
+
+        builder.Entity<ConnectUserSetting>(e =>
+        {
+            e.ToTable("ConnectUserSettings");
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId).IsUnique();
+            e.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        builder.Entity<ConnectConversation>(e =>
+        {
+            e.ToTable("ConnectConversations");
+            e.HasIndex(x => x.LastMessageAt);
+            e.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        builder.Entity<ConnectParticipant>(e =>
+        {
+            e.ToTable("ConnectParticipants");
+            e.HasOne(p => p.Conversation).WithMany(c => c.Participants).HasForeignKey(p => p.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.ConversationId, p.UserId }).IsUnique();
+            e.HasQueryFilter(p => !p.IsDeleted);
+        });
+
+        builder.Entity<ConnectMessage>(e =>
+        {
+            e.ToTable("ConnectMessages");
+            e.HasOne(m => m.Conversation).WithMany(c => c.Messages).HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => new { m.ConversationId, m.CreatedAt });
+            e.HasQueryFilter(m => !m.IsDeleted);
+        });
+
+        builder.Entity<ConnectBlockedUser>(e =>
+        {
+            e.ToTable("ConnectBlockedUsers");
+            e.HasIndex(b => new { b.BlockerUserId, b.BlockedUserId }).IsUnique();
+            e.HasQueryFilter(b => !b.IsDeleted);
+        });
+
+        builder.Entity<ConnectReport>(e =>
+        {
+            e.ToTable("ConnectReports");
+            e.HasQueryFilter(r => !r.IsDeleted);
         });
 
         builder.Entity<RefreshToken>(e =>
