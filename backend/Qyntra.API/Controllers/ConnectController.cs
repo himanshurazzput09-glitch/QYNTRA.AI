@@ -570,7 +570,7 @@ public class ConnectController : ControllerBase
         part.LastDeliveredAt = now;
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.OthersInGroup($"conv:{id}").SendAsync("ReadReceipt", new { conversationId = id, userId = me, readAt = now });
+        await _hub.Clients.Group($"conv:{id}").SendAsync("ReadReceipt", new { conversationId = id, userId = me, readAt = now });
         return Ok(new { readAt = now });
     }
 
