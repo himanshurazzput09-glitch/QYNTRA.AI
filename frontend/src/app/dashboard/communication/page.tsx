@@ -170,8 +170,10 @@ export default function CommunicationCoachPage() {
 
   const [selectedMode, setSelectedMode] = useState<CoachMode>("conversation");
   const [selectedTopic, setSelectedTopic] = useState("Introducing Yourself");
+  const [targetSkills, setTargetSkills] = useState("");
   const [level, setLevel] = useState<CoachLevel>("beginner");
   const [language, setLanguage] = useState<CoachLang>("hinglish");
+  const [autoVoice, setAutoVoice] = useState(true);
 
   const [activeSession, setActiveSession] = useState<CoachSession | null>(null);
   const [turns, setTurns] = useState<CoachTurn[]>([]);
@@ -249,7 +251,7 @@ export default function CommunicationCoachPage() {
     try {
       const detail = await apiFetch<{ session: CoachSession; turns: CoachTurn[] }>("/api/coach/sessions", {
         method: "POST",
-        body: JSON.stringify({ mode: m, topic: t, level, language }),
+        body: JSON.stringify({ mode: m, topic: t, level, language, targetSkills: targetSkills.trim() || null }),
       });
       setActiveSession(detail.session);
       setTurns(detail.turns);
@@ -259,6 +261,9 @@ export default function CommunicationCoachPage() {
       setDrillLeft(0);
       setDrillRunning(false);
       setView("session");
+      if (autoVoice && detail.turns[0]) {
+        setTimeout(() => speak(detail.turns[0].originalText, language), 250);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not start session", "error");
     } finally {
@@ -405,6 +410,9 @@ export default function CommunicationCoachPage() {
       setUsedVoice(false);
       setDrillRunning(false);
       setDrillLeft(0);
+      if (autoVoice && !res.coachTurn.isError) {
+        setTimeout(() => speak(res.coachTurn.originalText, activeSession.language), 200);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to send response", "error");
     } finally {
@@ -470,6 +478,22 @@ export default function CommunicationCoachPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (autoVoice && typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                    setSpeakingText(null);
+                  }
+                  setAutoVoice((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  autoVoice ? "border-[#06B6D4]/50 bg-[#06B6D4]/15 text-[#06B6D4]" : "bg-[var(--bg-elevated)] border-[var(--border-color)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {autoVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                Auto Voice: {autoVoice ? "ON" : "OFF"}
+              </button>
               {[30, 60, 120].map((sec) => (
                 <button
                   key={sec}
@@ -521,7 +545,7 @@ export default function CommunicationCoachPage() {
                           : "bg-[var(--bg-elevated)] border border-[var(--border-color)]"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap">{t.originalText}</p>
+                      <p className="whitespace-pre-wrap">{t.originalText.replace(/\*\*/g, "")}</p>
                       <div className="flex items-center gap-3 mt-2 text-[10px] opacity-80">
                         <span>{t.wordCount} words</span>
                         {t.wasVoiceInput && <span>• Mic</span>}
@@ -848,37 +872,50 @@ export default function CommunicationCoachPage() {
             </div>
           </div>
 
-          {/* Topic Chips */}
-          <div className="surface-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                Starter Topics for {currentModeObj.label}
+          {/* Topic Chips + Optional Skills/Resume */}
+          <div className="surface-card rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Starter Topics for {currentModeObj.label}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {currentModeObj.topics.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setSelectedTopic(t)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                        selectedTopic === t
+                          ? "bg-[#7C3AED]/15 border-[#7C3AED] text-[#7C3AED] dark:text-[#22D3EE]"
+                          : "bg-[var(--bg-primary)] border-[var(--border-color)] text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {currentModeObj.topics.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setSelectedTopic(t)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
-                      selectedTopic === t
-                        ? "bg-[#7C3AED]/15 border-[#7C3AED] text-[#7C3AED] dark:text-[#22D3EE]"
-                        : "bg-[var(--bg-primary)] border-[var(--border-color)] text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => startPractice()}
+                className="px-6 py-3 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold cursor-pointer shrink-0"
+              >
+                Start: {selectedTopic}
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={sending}
-              onClick={() => startPractice()}
-              className="px-6 py-3 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-semibold cursor-pointer shrink-0"
-            >
-              Start: {selectedTopic}
-            </button>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                Your Skills / Resume Focus (Optional — Coach asks personalized English questions!)
+              </label>
+              <input
+                value={targetSkills}
+                onChange={(e) => setTargetSkills(e.target.value)}
+                placeholder="e.g. Web Development, React, ASP.NET Core, SQL, Data Analytics, Python, My internship project..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm focus:outline-none focus:border-[#7C3AED]"
+              />
+            </div>
           </div>
 
           {/* Mini Stats Bar */}

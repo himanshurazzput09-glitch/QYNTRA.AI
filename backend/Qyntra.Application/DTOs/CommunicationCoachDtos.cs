@@ -15,7 +15,8 @@ public record StartCoachSessionRequest(
     [Required] string Mode,
     [Required, MaxLength(160)] string Topic,
     string Level = "beginner",
-    string Language = "hinglish"
+    string Language = "hinglish",
+    string? TargetSkills = null
 );
 
 public record SendCoachTurnRequest(

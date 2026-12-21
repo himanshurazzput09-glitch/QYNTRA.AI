@@ -124,7 +124,7 @@ public class CommunicationCoachService : ICommunicationCoachService
         };
         _db.CommunicationSessions.Add(session);
 
-        var openingText = BuildOpeningMessage(mode, topic, level, lang);
+        var openingText = BuildOpeningMessage(mode, topic, level, lang, request.TargetSkills);
         var coachTurn = new CommunicationTurn
         {
             SessionId = session.Id,
@@ -395,32 +395,36 @@ Return strict JSON:
         }
     }
 
-    private static string BuildOpeningMessage(string mode, string topic, string level, string lang)
+    private static string BuildOpeningMessage(string mode, string topic, string level, string lang, string? targetSkills = null)
     {
         var hi = lang == "hi";
+        var hasSkills = !string.IsNullOrWhiteSpace(targetSkills);
+        var skillsNote = hasSkills ? $" I see you're focusing on {targetSkills!.Trim()}." : "";
         return mode switch
         {
             "pronunciation" => hi
-                ? $"नमस्ते! आज हम **{topic}** के लिए English Pronunciation का अभ्यास करेंगे ({level})। नीचे कोई भी English शब्द या वाक्य बोलें/लिखें — मैं उसे आसान हिंदी में बोलना सिखाऊंगा!"
-                : $"Welcome! Today we'll practice pronunciation for **{topic}** ({level}). Speak or type any tricky English word or sentence, and I'll break down the exact sound and stress clearly!",
+                ? $"नमस्ते! आज हम {topic} के लिए English Pronunciation का अभ्यास करेंगे ({level})।{skillsNote} नीचे कोई भी English शब्द या वाक्य बोलें/लिखें — मैं उसे आसान हिंदी में बोलना सिखाऊंगा!"
+                : $"Welcome! Today we'll practice English pronunciation for {topic} ({level}).{skillsNote} Speak or type any tricky English word or sentence, and I'll guide you step by step!",
             "grammar" => hi
-                ? $"चलिए **{topic}** पर Grammar सुधारते हैं ({level})! कोई भी English वाक्य लिखें या बोलें — मैं गलती को आसान हिंदी में समझाऊंगा और 2–3 examples दूंगा।"
-                : $"Let's sharpen your grammar on **{topic}** ({level}). Type or speak any English sentence—don't worry about mistakes! I'll show the corrected version, explain why, and give 2–3 practice examples.",
+                ? $"चलिए {topic} पर Grammar सुधारते हैं ({level})!{skillsNote} कोई भी English वाक्य लिखें या बोलें — मैं गलती को आसान हिंदी में समझाऊंगा और 2–3 examples दूंगा।"
+                : $"Let's sharpen your English grammar on {topic} ({level}).{skillsNote} Speak or type any sentence—don't worry about mistakes! I'll correct it, explain why, and give 2–3 examples.",
             "confidence" => hi
-                ? $"Confidence Builder में आपका स्वागत है! विषय: **{topic}**। ऊपर से 30s, 1 min, या 2 min timer चुनें और बिना रुके अपने विचार बोलें। तैयार हैं?"
-                : $"Welcome to Confidence Builder! Your topic is **{topic}**. Pick the 30s, 1m, or 2m timer above and speak freely without worrying about perfection. Whenever you're ready, go!",
+                ? $"Confidence Builder में आपका स्वागत है! विषय: {topic}।{skillsNote} ऊपर से 30s, 1 min, या 2 min timer चुनें और बिना रुके अपने विचार English में बोलें। तैयार हैं?"
+                : $"Welcome to Confidence Builder! Your topic is {topic}.{skillsNote} Pick the 30s, 1m, or 2m timer above and speak freely in English without worrying about perfection. Ready? Tell me about your goals!",
             "interview" => hi
-                ? $"Interview Practice शुरू करते हैं ({topic}, {level})! पहला सवाल: कृपया अपना परिचय दीजिए (Tell me about yourself and why you are interested in this role)."
-                : $"Let's start your **{topic}** interview simulation ({level}). Question 1: Could you introduce yourself briefly and share one strength you bring?",
+                ? $"Interview Practice शुरू करते हैं ({topic}, {level})!{skillsNote} पहला सवाल: कृपया अपना परिचय English में दीजिए और अपने मुख्य skills या projects के बारे में बताइए।"
+                : $"Let's begin your {topic} interview practice ({level}).{skillsNote} Question 1: Please introduce yourself in English and tell me about the skills or projects on your resume that you're most proud of!",
             "public_speaking" => hi
-                ? $"Public Speaking Practice में आपका स्वागत है! आपका विषय: **{topic}**। 3–5 वाक्यों में अपनी opening, main point, और conclusion बोलें या लिखें।"
-                : $"Welcome to Public Speaking Practice! Topic: **{topic}**. Share a short talk with an opening hook, 1–2 clear points, and a strong closing line. Start whenever you're ready!",
+                ? $"Public Speaking Practice में आपका स्वागत है! आपका विषय: {topic}।{skillsNote} 3–5 वाक्यों में अपनी opening, main point, और conclusion English में बोलें या लिखें।"
+                : $"Welcome to Public Speaking Practice! Topic: {topic}.{skillsNote} Give a short English talk with an opening hook, 1–2 clear points, and a strong closing line. Start whenever you're ready!",
             "voice" => hi
-                ? $"Voice Speaking Practice ({topic})! Mic बटन दबाएं और English में 2–3 वाक्य बोलें। मैं सुनकर (speech-to-text) आपको friendly corrections और tips दूंगा।"
-                : $"Ready for Voice Speaking Practice on **{topic}** ({level})? Tap the Microphone button and speak 2–3 sentences in English. Review the recognized text and hit Send!",
+                ? $"Voice Speaking Practice ({topic})!{skillsNote} Mic बटन दबाएं और English में 2–3 वाक्य बोलें। मैं आपको friendly corrections और tips दूंगा।"
+                : $"Ready for Voice Speaking Practice on {topic} ({level})?{skillsNote} Tap the Mic button and speak 2–3 sentences in English about your background, skills, or what you're currently learning!",
             _ => hi
-                ? $"नमस्ते! आज हम **{topic}** पर Daily English Conversation करेंगे ({level})। शुरुआत करें: आप अपने बारे में या अपने दिन के बारे में 2–3 वाक्य बताइए!"
-                : $"Hello! Let's enjoy a friendly English conversation about **{topic}** ({level}). To start, tell me 2–3 sentences about yourself or your day!"
+                ? $"नमस्ते! आज हम {topic} पर Daily English Conversation करेंगे ({level})।{skillsNote} शुरुआत करें: आप अपने बारे में, अपने skills, या अपने दिन के बारे में 2–3 वाक्य English में बताइए!"
+                : hasSkills
+                    ? $"Hello! Let's have a natural English conversation about {topic} ({level}). I noticed your focus on {targetSkills!.Trim()}. To get started, tell me in English how you're learning or using these skills, and what project or goal excites you most!"
+                    : $"Hello! Let's have a friendly English conversation about {topic} ({level}). To start, introduce yourself in 2–3 English sentences—tell me about your skills, your resume or studies, and what career goal you're working toward!"
         };
     }
 
