@@ -562,16 +562,15 @@ export default function QyntraConnectPage() {
                     <h1 className="font-bold text-base">QYNTRA Connect</h1>
                     <span className={`w-2 h-2 rounded-full ${connStatus === "live" ? "bg-[#10B981]" : connStatus === "connecting" ? "bg-amber-400" : "bg-red-400"}`} title={`Realtime: ${connStatus}`} />
                   </div>
-                  {myHandle && (
-                    <button
-                      type="button"
-                      onClick={() => setShowPrivacy(true)}
-                      className="text-[11px] font-mono text-[#06B6D4] hover:underline cursor-pointer"
-                      title="Click to edit your unique @username"
-                    >
-                      @{myHandle}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivacy(true)}
+                    className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full bg-[#06B6D4]/10 border border-[#06B6D4]/25 text-[11px] font-mono text-[#06B6D4] hover:bg-[#06B6D4]/20 cursor-pointer"
+                    title="Create or edit your unique @username"
+                  >
+                    {myHandle ? `@${myHandle}` : "Set @username"}
+                    <Edit3 className="w-2.5 h-2.5" />
+                  </button>
                 </div>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={requestBrowserNotifications} className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer" title="Enable Browser Notifications">
@@ -699,6 +698,44 @@ export default function QyntraConnectPage() {
                 <p className="text-sm text-[var(--text-secondary)] max-w-sm">
                   Message classmates, share notes/PDFs, record voice messages, and collaborate in study groups in real time.
                 </p>
+
+                {/* Inline Unique @username Creator Card */}
+                <div className="w-full max-w-sm surface-card rounded-2xl p-4 space-y-2.5 text-left mt-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[var(--text-primary)]">Your Unique @username</span>
+                    {myHandle && (
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(`@${myHandle}`).then(() => showToast(`Copied @${myHandle}`, "success"))}
+                        className="inline-flex items-center gap-1 text-[11px] text-[#06B6D4] font-semibold hover:underline cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" /> Copy
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-2 text-sm font-mono text-[#06B6D4]">@</span>
+                      <input
+                        value={handleInput}
+                        onChange={(e) => setHandleInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))}
+                        placeholder="choose_username"
+                        className="w-full pl-7 pr-3 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-sm font-mono focus:outline-none focus:border-[#7C3AED]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingHandle}
+                      onClick={saveHandle}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#06B6D4] hover:bg-[#0891B2] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingHandle ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-[var(--text-secondary)]">
+                    Share this @username with friends so they can search &amp; message you easily (3–24 chars: a-z, 0-9, _).
+                  </p>
+                </div>
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
