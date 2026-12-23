@@ -344,8 +344,10 @@ export default function TutorPage() {
         showToast(
           ev.error === "not-allowed"
             ? "Microphone permission blocked. Allow Microphone in your browser address bar."
+            : ev.error === "network"
+            ? "Voice-to-text server unreachable (common on Brave/VPN/adblock). Use Google Chrome or Edge, or type below."
             : `Voice error: ${ev.error}`,
-          "error"
+          ev.error === "network" ? "warning" : "error"
         );
       };
 

@@ -331,8 +331,10 @@ export default function CommunicationCoachPage() {
         showToast(
           ev.error === "not-allowed"
             ? "Microphone blocked. Allow Microphone in your browser address bar."
+            : ev.error === "network"
+            ? "Voice-to-text server unreachable (common on Brave/VPN/adblock). Use Google Chrome or Edge, or type below."
             : `Mic error: ${ev.error}`,
-          "error"
+          ev.error === "network" ? "warning" : "error"
         );
       };
 
