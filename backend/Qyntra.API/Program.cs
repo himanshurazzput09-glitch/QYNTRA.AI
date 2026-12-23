@@ -115,6 +115,8 @@ builder.Services.AddHttpClient<ICommunicationCoachService, CommunicationCoachSer
 builder.Services.AddScoped<ISandboxedCodeRunner, SandboxedCodeRunner>();
 builder.Services.AddScoped<ICertificatePdfService, CertificatePdfService>();
 
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient();
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();

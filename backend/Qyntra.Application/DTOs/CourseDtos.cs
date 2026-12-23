@@ -86,3 +86,58 @@ public record CreateLessonRequest(
     int DurationMinutes,
     int OrderIndex
 );
+
+public record StudySectionDto(
+    string Heading,
+    string Body
+);
+
+public record LessonStudyGuideDto(
+    Guid LessonId,
+    string LessonTitle,
+    string Overview,
+    List<StudySectionDto> Sections,
+    string RealWorldExample,
+    List<string> KeyTakeaways,
+    string PracticeTask
+);
+
+public record CourseTestQuestionDto(
+    int Index,
+    string QuestionText,
+    string Topic,
+    List<string> Options
+);
+
+public record CourseFinalTestDto(
+    Guid TestId,
+    Guid CourseId,
+    string CourseTitle,
+    int PassingScore,
+    List<CourseTestQuestionDto> Questions
+);
+
+public record SubmitCourseTestRequest(
+    [Required] Guid TestId,
+    [Required] Dictionary<int, int> Answers
+);
+
+public record CourseTestFeedbackItem(
+    int Index,
+    string QuestionText,
+    int SelectedOption,
+    int CorrectOption,
+    bool IsCorrect,
+    string Explanation
+);
+
+public record CourseTestResultDto(
+    int ScorePercentage,
+    int CorrectCount,
+    int TotalCount,
+    int PassingScore,
+    bool Passed,
+    bool CertificateIssued,
+    string Message,
+    List<CourseTestFeedbackItem> Feedback
+);
