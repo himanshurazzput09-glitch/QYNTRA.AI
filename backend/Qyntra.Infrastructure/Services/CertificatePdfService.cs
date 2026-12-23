@@ -133,7 +133,7 @@ public class CertificatePdfService : ICertificatePdfService
                     });
 
                     // Footer: Verification + QR, Gold Seal & Signature — balanced near bottom border
-                    col.Item().PaddingTop(18).BorderTop(1).BorderColor("#CBD5E1").PaddingTop(12).Row(row =>
+                    col.Item().PaddingTop(26).BorderTop(1).BorderColor("#CBD5E1").PaddingTop(14).Row(row =>
                     {
                         row.RelativeItem().Border(1).BorderColor("#CBD5E1").Background("#F1F5F9").PaddingVertical(8).PaddingHorizontal(11).Row(v =>
                         {
@@ -164,9 +164,6 @@ public class CertificatePdfService : ICertificatePdfService
                             c.Item().AlignRight().Text("CEO and Founder, QYNTRA AI").FontSize(8).FontColor("#64748B");
                         });
                     });
-
-                    col.Item().PaddingTop(4).AlignCenter().Text("Official Digital Credential issued by QYNTRA AI  •  Verify authenticity anytime using the QR code above")
-                        .FontSize(7.5f).FontColor("#94A3B8");
                 });
             });
         }).GeneratePdf();
