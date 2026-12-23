@@ -76,13 +76,23 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+    if (res.status === 429) {
+      throw new Error("Too many requests. Please wait a few seconds and try again.");
+    }
     let errBody: Partial<ApiError> = {};
     try {
       errBody = await res.json();
     } catch {
-      errBody = { message: res.statusText || "Request failed" };
+      const msg =
+        res.status >= 500
+          ? `Server is temporarily unavailable (HTTP ${res.status}). Please try again in a few seconds.`
+          : res.statusText || `Request failed (HTTP ${res.status})`;
+      errBody = { message: msg };
     }
-    throw new Error(errBody.message || errBody.title || `Error ${res.status}`);
+    throw new Error(errBody.message || errBody.title || `Request failed (HTTP ${res.status})`);
   }
 
   if (res.status === 204) return undefined as T;
