@@ -174,6 +174,7 @@ export default function CommunicationCoachPage() {
   const [level, setLevel] = useState<CoachLevel>("beginner");
   const [language, setLanguage] = useState<CoachLang>("hinglish");
   const [autoVoice, setAutoVoice] = useState(true);
+  const [autoMic, setAutoMic] = useState(true);
 
   const [activeSession, setActiveSession] = useState<CoachSession | null>(null);
   const [turns, setTurns] = useState<CoachTurn[]>([]);
@@ -191,6 +192,12 @@ export default function CommunicationCoachPage() {
   const [speakingText, setSpeakingText] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecInstance | null>(null);
   const isListeningRef = useRef(false);
+  const autoMicRef = useRef(true);
+  const autoVoiceRef = useRef(true);
+  const userMutedMicRef = useRef(false);
+  const activeSessionRef = useRef<CoachSession | null>(null);
+  const viewRef = useRef<"home" | "session" | "progress">("home");
+  const autoMicTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -211,8 +218,26 @@ export default function CommunicationCoachPage() {
   };
 
   useEffect(() => {
+    autoMicRef.current = autoMic;
+  }, [autoMic]);
+
+  useEffect(() => {
+    autoVoiceRef.current = autoVoice;
+  }, [autoVoice]);
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
     loadData();
     return () => {
+      if (autoMicTimerRef.current) clearTimeout(autoMicTimerRef.current);
+      isListeningRef.current = false;
       try { recognitionRef.current?.stop(); } catch {}
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -254,15 +279,20 @@ export default function CommunicationCoachPage() {
         body: JSON.stringify({ mode: m, topic: t, level, language, targetSkills: targetSkills.trim() || null }),
       });
       setActiveSession(detail.session);
+      activeSessionRef.current = detail.session;
       setTurns(detail.turns);
       setSessionSeconds(0);
       setInput("");
       setUsedVoice(false);
       setDrillLeft(0);
       setDrillRunning(false);
+      userMutedMicRef.current = false;
+      viewRef.current = "session";
       setView("session");
-      if (autoVoice && detail.turns[0]) {
-        setTimeout(() => speak(detail.turns[0].originalText, language), 250);
+      if (autoVoiceRef.current && detail.turns[0]) {
+        setTimeout(() => speak(detail.turns[0].originalText, language, true), 250);
+      } else if (autoMicRef.current) {
+        autoStartMicSoon();
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not start session", "error");
@@ -286,12 +316,43 @@ export default function CommunicationCoachPage() {
     }
   };
 
-  const toggleMic = () => {
+  const stopMicOnly = () => {
+    if (autoMicTimerRef.current) {
+      clearTimeout(autoMicTimerRef.current);
+      autoMicTimerRef.current = null;
+    }
+    isListeningRef.current = false;
+    try { recognitionRef.current?.stop(); } catch {}
+    setListening(false);
+  };
+
+  const autoStartMicSoon = () => {
+    if (autoMicTimerRef.current) clearTimeout(autoMicTimerRef.current);
+    autoMicTimerRef.current = setTimeout(() => {
+      autoMicTimerRef.current = null;
+      if (
+        viewRef.current === "session" &&
+        activeSessionRef.current &&
+        activeSessionRef.current.status !== "Completed" &&
+        autoMicRef.current &&
+        !userMutedMicRef.current &&
+        !isListeningRef.current
+      ) {
+        toggleMic(true);
+      }
+    }, 350);
+  };
+
+  const toggleMic = (isAuto = false) => {
     if (listening || isListeningRef.current) {
-      isListeningRef.current = false;
-      try { recognitionRef.current?.stop(); } catch {}
-      setListening(false);
+      if (isAuto) return;
+      userMutedMicRef.current = true;
+      stopMicOnly();
       return;
+    }
+
+    if (!isAuto) {
+      userMutedMicRef.current = false;
     }
 
     const w = window as unknown as {
@@ -300,7 +361,9 @@ export default function CommunicationCoachPage() {
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      showToast("Voice input works best in Chrome or Edge. You can type below anytime.", "warning");
+      if (!isAuto) {
+        showToast("Voice input works best in Chrome or Edge. You can type below anytime.", "warning");
+      }
       return;
     }
 
@@ -326,6 +389,9 @@ export default function CommunicationCoachPage() {
 
       rec.onerror = (ev) => {
         if (ev.error === "no-speech" || ev.error === "aborted") return;
+        if (ev.error === "not-allowed") {
+          userMutedMicRef.current = true;
+        }
         isListeningRef.current = false;
         setListening(false);
         showToast(
@@ -350,19 +416,28 @@ export default function CommunicationCoachPage() {
     } catch {
       isListeningRef.current = false;
       setListening(false);
-      showToast("Could not start microphone.", "error");
+      if (!isAuto) {
+        showToast("Could not start microphone.", "error");
+      }
     }
   };
 
-  const speak = (text: string, langOverride?: string) => {
+  const speak = (text: string, langOverride?: string, autoListenAfter = false) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      showToast("Text-to-speech not supported in this browser.", "warning");
+      if (!autoListenAfter) {
+        showToast("Text-to-speech not supported in this browser.", "warning");
+      } else {
+        autoStartMicSoon();
+      }
       return;
     }
     if (speakingText === text) {
       window.speechSynthesis.cancel();
       setSpeakingText(null);
       return;
+    }
+    if (isListeningRef.current) {
+      stopMicOnly();
     }
     window.speechSynthesis.cancel();
     const clean = text.replace(/[*_#`]/g, "").trim();
@@ -380,8 +455,18 @@ export default function CommunicationCoachPage() {
     }
     utter.rate = 0.94;
     utter.onstart = () => setSpeakingText(text);
-    utter.onend = () => setSpeakingText(null);
-    utter.onerror = () => setSpeakingText(null);
+    utter.onend = () => {
+      setSpeakingText(null);
+      if (autoListenAfter) {
+        autoStartMicSoon();
+      }
+    };
+    utter.onerror = () => {
+      setSpeakingText(null);
+      if (autoListenAfter) {
+        autoStartMicSoon();
+      }
+    };
     window.speechSynthesis.speak(utter);
   };
 
@@ -412,8 +497,11 @@ export default function CommunicationCoachPage() {
       setUsedVoice(false);
       setDrillRunning(false);
       setDrillLeft(0);
-      if (autoVoice && !res.coachTurn.isError) {
-        setTimeout(() => speak(res.coachTurn.originalText, activeSession.language), 200);
+      userMutedMicRef.current = false;
+      if (autoVoiceRef.current && !res.coachTurn.isError) {
+        setTimeout(() => speak(res.coachTurn.originalText, activeSession.language, true), 200);
+      } else if (autoMicRef.current && !res.coachTurn.isError) {
+        autoStartMicSoon();
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to send response", "error");
@@ -424,6 +512,11 @@ export default function CommunicationCoachPage() {
 
   const completeSession = async () => {
     if (!activeSession) return;
+    stopMicOnly();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeakingText(null);
+    }
     try {
       const updated = await apiFetch<CoachSession>(`/api/coach/sessions/${activeSession.id}/complete`, {
         method: "POST",
@@ -464,6 +557,12 @@ export default function CommunicationCoachPage() {
               <button
                 type="button"
                 onClick={() => {
+                  stopMicOnly();
+                  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                    setSpeakingText(null);
+                  }
+                  viewRef.current = "home";
                   setView("home");
                   loadData();
                 }}
@@ -495,6 +594,29 @@ export default function CommunicationCoachPage() {
               >
                 {autoVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                 Auto Voice: {autoVoice ? "ON" : "OFF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoMic((prev) => {
+                    const next = !prev;
+                    autoMicRef.current = next;
+                    if (!next) {
+                      userMutedMicRef.current = true;
+                      stopMicOnly();
+                    } else {
+                      userMutedMicRef.current = false;
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  autoMic ? "border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]" : "bg-[var(--bg-elevated)] border-[var(--border-color)] text-[var(--text-secondary)]"
+                }`}
+                title="Automatically turn microphone ON after the AI Coach finishes speaking"
+              >
+                {autoMic ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+                Auto Mic: {autoMic ? "ON" : "OFF"}
               </button>
               {[30, 60, 120].map((sec) => (
                 <button
@@ -572,7 +694,7 @@ export default function CommunicationCoachPage() {
               <div className="p-3 border-t border-[var(--border-color)] flex items-end gap-2">
                 <button
                   type="button"
-                  onClick={toggleMic}
+                  onClick={() => toggleMic(false)}
                   className={`p-2.5 rounded-xl border cursor-pointer shrink-0 ${
                     listening
                       ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]"
