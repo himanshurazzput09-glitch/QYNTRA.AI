@@ -359,6 +359,32 @@ using (var scope = app.Services.CreateScope())
                 IsDeleted BIT NOT NULL DEFAULT 0,
                 DeletedAt DATETIME2 NULL
             );");
+        // Ensure ConnectUserSettings & Handle column exist independently of the batch above
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+                IF OBJECT_ID('ConnectUserSettings', 'U') IS NULL
+                CREATE TABLE ConnectUserSettings (
+                    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                    UserId UNIQUEIDENTIFIER NOT NULL UNIQUE,
+                    Handle NVARCHAR(40) NULL,
+                    IsOnline BIT NOT NULL DEFAULT 0,
+                    LastSeenAt DATETIME2 NOT NULL,
+                    ShowLastSeen BIT NOT NULL DEFAULT 1,
+                    ShowOnlineStatus BIT NOT NULL DEFAULT 1,
+                    CreatedAt DATETIME2 NOT NULL,
+                    UpdatedAt DATETIME2 NOT NULL,
+                    IsDeleted BIT NOT NULL DEFAULT 0,
+                    DeletedAt DATETIME2 NULL
+                );
+                IF COL_LENGTH('ConnectUserSettings', 'Handle') IS NULL
+                    ALTER TABLE ConnectUserSettings ADD Handle NVARCHAR(40) NULL;");
+        }
+        catch (Exception ex2)
+        {
+            logger.LogWarning(ex2, "Standalone ConnectUserSettings.Handle check warning.");
+        }
+
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
         await DatabaseSeeder.SeedAsync(db, userManager, roleManager);

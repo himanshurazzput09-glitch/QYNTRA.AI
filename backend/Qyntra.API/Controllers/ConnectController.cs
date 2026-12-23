@@ -54,12 +54,45 @@ public class ConnectController : ControllerBase
         return $"@{slug}_{id.ToString("N")[..4]}";
     }
 
+    private static volatile bool _connectSchemaReady;
+
+    private async Task EnsureHandleSchemaAsync()
+    {
+        if (_connectSchemaReady) return;
+        try
+        {
+            await _db.Database.ExecuteSqlRawAsync(@"
+                IF OBJECT_ID('ConnectUserSettings', 'U') IS NULL
+                CREATE TABLE ConnectUserSettings (
+                    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+                    UserId UNIQUEIDENTIFIER NOT NULL UNIQUE,
+                    Handle NVARCHAR(40) NULL,
+                    IsOnline BIT NOT NULL DEFAULT 0,
+                    LastSeenAt DATETIME2 NOT NULL,
+                    ShowLastSeen BIT NOT NULL DEFAULT 1,
+                    ShowOnlineStatus BIT NOT NULL DEFAULT 1,
+                    CreatedAt DATETIME2 NOT NULL,
+                    UpdatedAt DATETIME2 NOT NULL,
+                    IsDeleted BIT NOT NULL DEFAULT 0,
+                    DeletedAt DATETIME2 NULL
+                );
+                IF COL_LENGTH('ConnectUserSettings', 'Handle') IS NULL
+                    ALTER TABLE ConnectUserSettings ADD Handle NVARCHAR(40) NULL;");
+            _connectSchemaReady = true;
+        }
+        catch
+        {
+            // Ignore; query below will report exact error if DB schema is inaccessible
+        }
+    }
+
     [HttpGet("my-handle")]
     public async Task<ActionResult<ConnectHandleDto>> GetMyHandle()
     {
+        await EnsureHandleSchemaAsync();
         var me = Me;
         var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == me);
-        var st = await _db.ConnectUserSettings.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == me);
+        var st = await _db.ConnectUserSettings.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.UserId == me && !s.IsDeleted);
         var isCustom = !string.IsNullOrWhiteSpace(st?.Handle);
         var handle = ResolveHandle(me, user.FullName, st?.Handle).TrimStart('@');
         return Ok(new ConnectHandleDto(handle, isCustom));
@@ -68,29 +101,54 @@ public class ConnectController : ControllerBase
     [HttpPut("my-handle")]
     public async Task<ActionResult<ConnectHandleDto>> UpdateMyHandle([FromBody] UpdateConnectHandleRequest req)
     {
+        if (req == null || string.IsNullOrWhiteSpace(req.Handle))
+            return BadRequest(new { message = "Please enter a username (3–24 characters)." });
+
         var cleaned = req.Handle.Trim().TrimStart('@').ToLowerInvariant();
         if (cleaned.Length < 3 || cleaned.Length > 24 || !cleaned.All(c => char.IsLetterOrDigit(c) || c == '_'))
             return BadRequest(new { message = "Username must be 3–24 characters using only lowercase letters, numbers, or underscore (_)." });
 
+        await EnsureHandleSchemaAsync();
         var me = Me;
-        var taken = await _db.ConnectUserSettings.AsNoTracking()
-            .AnyAsync(s => s.UserId != me && s.Handle != null && s.Handle.ToLower() == cleaned);
-        if (taken)
-            return Conflict(new { message = $"@{cleaned} is already taken. Try another unique username." });
+        try
+        {
+            var taken = await _db.ConnectUserSettings.AsNoTracking()
+                .AnyAsync(s => s.UserId != me && s.Handle != null && s.Handle.ToLower() == cleaned);
+            if (taken)
+                return Conflict(new { message = $"@{cleaned} is already taken. Try another unique username." });
 
-        var st = await _db.ConnectUserSettings.FirstOrDefaultAsync(s => s.UserId == me);
-        if (st == null)
-        {
-            st = new ConnectUserSetting { UserId = me, Handle = cleaned };
-            _db.ConnectUserSettings.Add(st);
+            var st = await _db.ConnectUserSettings.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.UserId == me);
+            if (st == null)
+            {
+                st = new ConnectUserSetting
+                {
+                    UserId = me,
+                    Handle = cleaned,
+                    LastSeenAt = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow,
+                    IsDeleted = false
+                };
+                _db.ConnectUserSettings.Add(st);
+            }
+            else
+            {
+                st.Handle = cleaned;
+                st.IsDeleted = false;
+                st.DeletedAt = null;
+                st.UpdatedAt = DateTime.UtcNow;
+            }
+            await _db.SaveChangesAsync();
+            return Ok(new ConnectHandleDto(cleaned, true));
         }
-        else
+        catch (DbUpdateException)
         {
-            st.Handle = cleaned;
-            st.UpdatedAt = DateTime.UtcNow;
+            return Conflict(new { message = $"Could not save @{cleaned}. It may already be taken—try another username." });
         }
-        await _db.SaveChangesAsync();
-        return Ok(new ConnectHandleDto(cleaned, true));
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = $"Username save failed: {ex.GetBaseException().Message}" });
+        }
     }
 
     private static Dictionary<string, List<Guid>> ParseReactions(string? json)
