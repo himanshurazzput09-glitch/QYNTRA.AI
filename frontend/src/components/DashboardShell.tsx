@@ -72,8 +72,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }
 
   const navContent = (
-    <div className="flex flex-col h-full">
-      <div className="h-16 px-4 flex items-center justify-between border-b border-[var(--border-color)]">
+    <div className="flex flex-col h-full min-h-0">
+      <div className="h-16 px-4 shrink-0 flex items-center justify-between border-b border-[var(--border-color)]">
         <Link href="/" className="flex items-center">
           <QyntraLogo size="sm" showTagline />
         </Link>
@@ -118,7 +118,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         )}
       </nav>
 
-      <div className="p-3 border-t border-[var(--border-color)] space-y-2">
+      <div className="p-3 shrink-0 border-t border-[var(--border-color)] bg-[var(--bg-secondary)] space-y-2">
         <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-[#7C3AED]/10 to-[#06B6D4]/10 border border-[#7C3AED]/20 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[11px] font-medium">
             <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
@@ -139,20 +139,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex bg-[var(--bg-primary)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-secondary)] sticky top-0 h-screen">
+      {/* Desktop Sidebar — fixed full height so footer stays pinned at the very bottom */}
+      <aside className="hidden lg:flex lg:flex-col fixed inset-y-0 left-0 z-40 w-64 border-r border-[var(--border-color)] bg-[var(--bg-secondary)] h-dvh">
         {navContent}
       </aside>
 
       {/* Mobile Sidebar */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 bg-[var(--bg-secondary)] border-r border-[var(--border-color)] h-full">{navContent}</div>
+          <div className="w-64 bg-[var(--bg-secondary)] border-r border-[var(--border-color)] h-dvh">{navContent}</div>
           <div className="flex-1 bg-black/50" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         <header className="h-16 border-b border-[var(--border-color)] glass-panel px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="lg:hidden p-2 rounded-xl border border-[var(--border-color)]">
