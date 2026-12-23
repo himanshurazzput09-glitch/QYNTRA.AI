@@ -87,13 +87,13 @@ public class AuthService : IAuthService
         var otp = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
         await _email.SendEmailAsync(
             user.Email!,
-            "QYNTRA AI — Verify Your Email Address",
-            $"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px'>" +
-            $"<h2 style='color:#0f172a;margin:0 0 8px'>Welcome to QYNTRA AI</h2>" +
-            $"<p style='color:#475569;font-size:14px'>Hello <strong>{user.FullName}</strong>,</p>" +
-            $"<p style='color:#475569;font-size:14px'>Use the 6-digit verification code below to confirm your email and activate your account:</p>" +
-            $"<div style='margin:20px 0;padding:16px;text-align:center;background:#f1f5f9;border-radius:12px;font-size:28px;font-weight:700;letter-spacing:8px;color:#7c3aed'>{otp}</div>" +
-            $"<p style='color:#64748b;font-size:12px'>This code expires shortly. If you did not create this account, you can safely ignore this email.</p></div>");
+            "Welcome to QYNTRA AI — Verify Your Email",
+            BuildBrandedOtpEmail(
+                user.FullName,
+                otp,
+                heading: "Welcome to QYNTRA AI",
+                introText: "We're thrilled to have you on board! Enter the 6-digit verification code below to confirm your email address and activate your free QYNTRA AI account.",
+                isWelcome: true));
 
         _db.AuditLogs.Add(new AuditLog
         {
@@ -141,7 +141,12 @@ public class AuthService : IAuthService
             await _email.SendEmailAsync(
                 user.Email!,
                 "QYNTRA AI — Admin Login Verification Code",
-                $"<p>Hello {user.FullName},</p><p>Your Admin login verification code is: <strong style='font-size:20px'>{otp}</strong></p><p>This code expires shortly. If you did not attempt to sign in, change your password immediately.</p>");
+                BuildBrandedOtpEmail(
+                    user.FullName,
+                    otp,
+                    heading: "Admin Security Verification",
+                    introText: "Use this 6-digit security code to complete your Admin sign-in to QYNTRA AI. If you did not attempt to sign in, change your password immediately.",
+                    isWelcome: false));
 
             _db.AuditLogs.Add(new AuditLog
             {
@@ -288,12 +293,13 @@ public class AuthService : IAuthService
         var otp = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
         await _email.SendEmailAsync(
             user.Email!,
-            "QYNTRA AI — Your New Verification Code",
-            $"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px'>" +
-            $"<h2 style='color:#0f172a;margin:0 0 8px'>New Verification Code</h2>" +
-            $"<p style='color:#475569;font-size:14px'>Hello <strong>{user.FullName}</strong>,</p>" +
-            $"<p style='color:#475569;font-size:14px'>Here is your fresh 6-digit verification code:</p>" +
-            $"<div style='margin:20px 0;padding:16px;text-align:center;background:#f1f5f9;border-radius:12px;font-size:28px;font-weight:700;letter-spacing:8px;color:#7c3aed'>{otp}</div></div>");
+            "QYNTRA AI — Your Fresh Verification Code",
+            BuildBrandedOtpEmail(
+                user.FullName,
+                otp,
+                heading: "New Verification Code",
+                introText: "Here is your fresh 6-digit verification code to confirm your email address and continue to QYNTRA AI.",
+                isWelcome: false));
 
         var roles = await _userManager.GetRolesAsync(user);
         var role = roles.FirstOrDefault() ?? "Student";
@@ -308,6 +314,72 @@ public class AuthService : IAuthService
                 : "SMTP not configured locally—use the dev verification code shown below.",
             DevOtpPreview: _email.IsConfigured ? null : otp
         );
+    }
+
+    private static string BuildBrandedOtpEmail(string fullName, string otp, string heading, string introText, bool isWelcome)
+    {
+        var safeName = System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "Learner" : fullName.Trim());
+        var safeOtp = System.Net.WebUtility.HtmlEncode(otp);
+        var welcomeSection = isWelcome
+            ? @"
+              <div style='margin:24px 0 0;padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;'>
+                <p style='margin:0 0 10px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#7c3aed;'>What awaits you inside QYNTRA AI</p>
+                <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='font-size:13px;color:#334155;line-height:1.55;'>
+                  <tr><td style='padding:3px 0;'>&#10003;&nbsp; <strong>Personal AI Tutor</strong> — Ask anything in Hindi, English or Hinglish</td></tr>
+                  <tr><td style='padding:3px 0;'>&#10003;&nbsp; <strong>AI Video Mock Interviews</strong> — Practice with Arjun Kapoor &amp; get instant feedback</td></tr>
+                  <tr><td style='padding:3px 0;'>&#10003;&nbsp; <strong>English Communication Coach</strong> — Hands-free speaking practice</td></tr>
+                  <tr><td style='padding:3px 0;'>&#10003;&nbsp; <strong>Courses &amp; QR Certificates</strong> — Learn step by step &amp; get certified</td></tr>
+                  <tr><td style='padding:3px 0;'>&#10003;&nbsp; <strong>QYNTRA Connect</strong> — Real-time chat &amp; study groups with learners</td></tr>
+                </table>
+              </div>"
+            : string.Empty;
+
+        return $@"<!DOCTYPE html>
+<html lang='en'>
+<head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>
+<body style='margin:0;padding:0;background-color:#0b1020;font-family:Segoe UI,Helvetica,Arial,sans-serif;'>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background-color:#0b1020;padding:32px 16px;'>
+    <tr>
+      <td align='center'>
+        <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='max-width:560px;background-color:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 18px 45px rgba(0,0,0,0.35);'>
+          <tr>
+            <td style='background:linear-gradient(135deg,#7c3aed 0%,#06b6d4 100%);padding:28px 32px;text-align:center;'>
+              <div style='display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,0.18);color:#ffffff;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:10px;'>LEARN &bull; ASSESS &bull; GROW</div>
+              <h1 style='margin:0;color:#ffffff;font-size:26px;font-weight:800;letter-spacing:0.6px;'>QYNTRA <span style='opacity:0.9;'>AI</span></h1>
+            </td>
+          </tr>
+          <tr>
+            <td style='padding:32px 32px 24px;'>
+              <h2 style='margin:0 0 10px;color:#0f172a;font-size:22px;font-weight:700;'>{heading}</h2>
+              <p style='margin:0 0 14px;color:#334155;font-size:15px;line-height:1.6;'>Hello <strong>{safeName}</strong>,</p>
+              <p style='margin:0 0 22px;color:#475569;font-size:14px;line-height:1.65;'>{introText}</p>
+
+              <div style='margin:0 auto 18px;padding:20px 16px;text-align:center;background:linear-gradient(135deg,#f5f3ff 0%,#ecfeff 100%);border:2px dashed #7c3aed;border-radius:14px;'>
+                <div style='font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin-bottom:8px;'>Your 6-Digit Verification Code</div>
+                <div style='font-size:34px;font-weight:800;letter-spacing:10px;color:#6d28d9;font-family:Consolas,Courier New,monospace;'>{safeOtp}</div>
+              </div>
+
+              <p style='margin:0;color:#64748b;font-size:12px;text-align:center;'>&#9201; This code expires shortly. For your security, never share this OTP with anyone.</p>
+
+              {welcomeSection}
+
+              <div style='text-align:center;margin:26px 0 6px;'>
+                <a href='https://qyntra-ai-cyan.vercel.app' style='display:inline-block;padding:12px 28px;border-radius:10px;background:linear-gradient(135deg,#7c3aed 0%,#06b6d4 100%);color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;'>Open QYNTRA AI &rarr;</a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style='background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;'>
+              <p style='margin:0 0 4px;color:#64748b;font-size:11px;'>If you did not request this email, you can safely ignore it.</p>
+              <p style='margin:0;color:#94a3b8;font-size:11px;'>&copy; 2026 QYNTRA AI &bull; 1/11, Surya Vihar, Dundahera Village, Sector 21, Gurugram, Haryana 122016</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>";
     }
 
     public async Task<AuthResponse> RefreshTokenAsync(string refreshToken, string? ipAddress, string? userAgent)
