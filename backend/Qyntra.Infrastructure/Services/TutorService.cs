@@ -58,7 +58,7 @@ public class TutorService : ITutorService
     private string GetModel()
     {
         var model = _config["Gemini:Model"] ?? Environment.GetEnvironmentVariable("GEMINI_MODEL");
-        return string.IsNullOrWhiteSpace(model) ? "gemini-2.5-flash" : model.Trim();
+        return string.IsNullOrWhiteSpace(model) ? "gemini-3.1-flash-lite" : model.Trim();
     }
 
     private int GetDailyLimit()

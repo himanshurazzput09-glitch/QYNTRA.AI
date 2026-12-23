@@ -51,7 +51,7 @@ public class CommunicationCoachService : ICommunicationCoachService
     private string GetModel()
     {
         var m = _config["Gemini:Model"] ?? Environment.GetEnvironmentVariable("GEMINI_MODEL");
-        return string.IsNullOrWhiteSpace(m) ? "gemini-2.5-flash" : m.Trim();
+        return string.IsNullOrWhiteSpace(m) ? "gemini-3.1-flash-lite" : m.Trim();
     }
 
     private int GetDailyLimit()

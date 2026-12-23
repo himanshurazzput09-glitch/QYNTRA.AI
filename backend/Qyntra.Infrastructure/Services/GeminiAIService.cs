@@ -32,7 +32,7 @@ public class GeminiAIService : IGeminiAIService
         if (string.IsNullOrWhiteSpace(apiKey))
             return null;
 
-        var model = _config["Gemini:Model"] ?? "gemini-2.5-flash";
+        var model = _config["Gemini:Model"] ?? "gemini-3.1-flash-lite";
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}";
 
         var payload = new
