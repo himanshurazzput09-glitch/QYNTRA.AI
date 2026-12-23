@@ -130,6 +130,9 @@ export default function InterviewPage() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [aiMood, setAiMood] = useState<"idle" | "welcoming" | "speaking" | "listening" | "thinking" | "impressed" | "encouraging" | "coaching">("idle");
+  const [reactionCue, setReactionCue] = useState<string>("");
+  const moodResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -329,7 +332,42 @@ export default function InterviewPage() {
     };
   }, [active, cameraOn]);
 
-  // Real-time Silence / Inactivity Nudge (if student hasn't spoken or typed for 16s on an unanswered question)
+  // Sync AI interviewer human reaction state with speaking / grading states
+  useEffect(() => {
+    if (isSpeaking) {
+      setAiMood("speaking");
+    } else if (loading) {
+      setAiMood("thinking");
+      setReactionCue("Reviewing your answer & taking notes...");
+    }
+  }, [isSpeaking, loading]);
+
+  // Natural human micro-reactions while candidate is speaking
+  useEffect(() => {
+    if (!active || !isListening || isSpeaking || loading) return;
+    const cues = [
+      "Nods attentively...",
+      "Hmm, go on — I'm listening",
+      "Taking quick notes...",
+      "Following your point",
+      "Good, keep explaining!",
+    ];
+    let idx = 0;
+    setAiMood("listening");
+    setReactionCue(cues[0]);
+    const t = setInterval(() => {
+      idx = (idx + 1) % cues.length;
+      setReactionCue(cues[idx]);
+    }, 3500);
+    return () => clearInterval(t);
+  }, [active, isListening, isSpeaking, loading]);
+
+  useEffect(() => {
+    return () => {
+      if (moodResetRef.current) clearTimeout(moodResetRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     if (!active) return;
     const q = active.questions[activeQIndex];
@@ -805,13 +843,49 @@ export default function InterviewPage() {
           ? ` What went wrong: ${evaluated.mistakes.join(", ")}.`
           : "";
         const isIntro = q.topicTag.toLowerCase().includes("introduction") || activeQIndex === 0;
-        const spokenFeedback = evaluated.scoreOutOf10 < 6
+        const score = evaluated.scoreOutOf10;
+
+        // Live human facial/card reaction based on how well the candidate answered
+        if (moodResetRef.current) clearTimeout(moodResetRef.current);
+        if (score >= 8) {
+          setAiMood("impressed");
+          setReactionCue("Impressed! Strong, clear answer.");
+        } else if (score >= 6) {
+          setAiMood("encouraging");
+          setReactionCue("Solid effort! You're on the right track.");
+        } else {
+          setAiMood("coaching");
+          setReactionCue("No worries — let's refine this together.");
+        }
+        moodResetRef.current = setTimeout(() => {
+          setAiMood("idle");
+          setReactionCue("");
+        }, 12000);
+
+        const highOpeners = [
+          "That was really impressive!",
+          "Spot on—I really liked how clearly you explained that!",
+          "Great answer! That shows strong understanding.",
+        ];
+        const midOpeners = [
+          "Hmm, good effort—you're on the right track.",
+          "Nice, that covers the core idea well.",
+          "Good start! Let me add a couple of details to make it even stronger.",
+        ];
+        const lowOpeners = [
+          "No worries, this is a tricky one—let's break it down together.",
+          "Hmm, I see where you're coming from, let me share a clearer way to frame this.",
+          "Thanks for trying! Let me walk you through the stronger approach.",
+        ];
+        const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+
+        const spokenFeedback = score < 6
           ? isIntro
-            ? `Thank you for introducing yourself. Let me share quick feedback—I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} A strong intro works best like this: ${evaluated.suggestedImprovedAnswer}`
-            : `Not quite right—let me explain clearly. I scored this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${mistakeMsg}${missingMsg} Here is the right way to answer it: ${evaluated.suggestedImprovedAnswer}`
+            ? `Thank you for introducing yourself! I scored this ${score} out of 10. ${evaluated.technicalFeedback}${missingMsg} A strong intro usually flows like this: ${evaluated.suggestedImprovedAnswer}`
+            : `${pick(lowOpeners)} I scored this ${score} out of 10. ${evaluated.technicalFeedback}${mistakeMsg}${missingMsg} Here is the right way to answer it: ${evaluated.suggestedImprovedAnswer}`
           : isIntro
-            ? `Nice introduction! I'd rate it ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} Let's move to the next question whenever you're ready.`
-            : `Good answer! I'd rate this ${evaluated.scoreOutOf10} out of 10. ${evaluated.technicalFeedback}${missingMsg} ${evaluated.communicationFeedback}`;
+            ? `Really nice introduction! I'd rate it ${score} out of 10. ${evaluated.technicalFeedback}${missingMsg} Ready for the next question whenever you are.`
+            : `${pick(score >= 8 ? highOpeners : midOpeners)} I'd rate this ${score} out of 10. ${evaluated.technicalFeedback}${missingMsg} ${evaluated.communicationFeedback}`;
         pushLog("ai", spokenFeedback);
         speakText(spokenFeedback);
       }
@@ -1142,29 +1216,99 @@ export default function InterviewPage() {
 
             {/* 2-Tile Video Call Stage */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className={`surface-card rounded-2xl overflow-hidden relative min-h-[280px] bg-[#0B1020] transition-all ${isSpeaking ? "ring-2 ring-[#06B6D4] shadow-lg shadow-[#06B6D4]/20" : ""}`}>
+              <div className={`surface-card rounded-2xl overflow-hidden relative min-h-[280px] bg-[#0B1020] transition-all duration-500 ${
+                aiMood === "impressed"
+                  ? "ring-2 ring-[#10B981] shadow-lg shadow-[#10B981]/25"
+                  : aiMood === "thinking"
+                  ? "ring-2 ring-[#F59E0B] shadow-lg shadow-[#F59E0B]/20"
+                  : aiMood === "coaching"
+                  ? "ring-2 ring-[#7C3AED] shadow-lg shadow-[#7C3AED]/20"
+                  : aiMood === "listening"
+                  ? "ring-2 ring-[#10B981]/70 shadow-lg shadow-[#10B981]/15"
+                  : isSpeaking
+                  ? "ring-2 ring-[#06B6D4] shadow-lg shadow-[#06B6D4]/20"
+                  : ""
+              }`}>
                 <img
                   src="/interviewer.jpg"
                   alt="AI Interviewer"
-                  className={`w-full h-72 object-cover object-top transition-transform duration-700 ${isSpeaking ? "scale-[1.03]" : "scale-100"}`}
+                  className={`w-full h-72 object-cover object-top transition-transform duration-700 ${
+                    isSpeaking
+                      ? "scale-[1.04]"
+                      : aiMood === "listening" && micLevel > 8
+                      ? "scale-[1.02] translate-y-0.5"
+                      : aiMood === "impressed"
+                      ? "scale-[1.03]"
+                      : "scale-100"
+                  }`}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/30 pointer-events-none" />
                 <div className="absolute top-3 left-3">
                   <span className="text-[11px] px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[#10B981] font-medium flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
                     LIVE • {Math.floor(callSeconds / 60).toString().padStart(2, "0")}:{(callSeconds % 60).toString().padStart(2, "0")}
                   </span>
                 </div>
-                {isSpeaking && (
+                {isSpeaking ? (
                   <div className="absolute top-3 right-3 flex items-end gap-1 px-2.5 py-1.5 rounded-full bg-black/60 backdrop-blur-sm">
                     <span className="w-1 h-2 bg-[#06B6D4] rounded-full animate-bounce" />
                     <span className="w-1 h-4 bg-[#7C3AED] rounded-full animate-bounce [animation-delay:120ms]" />
                     <span className="w-1 h-3 bg-[#06B6D4] rounded-full animate-bounce [animation-delay:240ms]" />
                   </div>
+                ) : aiMood === "thinking" ? (
+                  <div className="absolute top-3 right-3 flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F59E0B]/20 border border-[#F59E0B]/40 backdrop-blur-sm text-[11px] text-[#F59E0B] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-ping" />
+                    Thinking...
+                  </div>
+                ) : aiMood === "impressed" ? (
+                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#10B981]/25 border border-[#10B981]/50 backdrop-blur-sm text-[11px] text-[#10B981] font-semibold">
+                    😊 Impressed!
+                  </div>
+                ) : aiMood === "encouraging" ? (
+                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#06B6D4]/25 border border-[#06B6D4]/50 backdrop-blur-sm text-[11px] text-[#06B6D4] font-semibold">
+                    👍 Solid Answer
+                  </div>
+                ) : aiMood === "coaching" ? (
+                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#7C3AED]/25 border border-[#7C3AED]/50 backdrop-blur-sm text-[11px] text-purple-200 font-semibold">
+                    🤔 Let&apos;s Improve
+                  </div>
+                ) : null}
+
+                {reactionCue && (
+                  <div className="absolute bottom-14 left-3 right-3 flex">
+                    <span className={`text-[11px] px-3 py-1 rounded-full backdrop-blur-md border font-medium ${
+                      aiMood === "impressed"
+                        ? "bg-[#10B981]/20 border-[#10B981]/40 text-[#6EE7B7]"
+                        : aiMood === "thinking"
+                        ? "bg-[#F59E0B]/20 border-[#F59E0B]/40 text-[#FCD34D]"
+                        : aiMood === "coaching"
+                        ? "bg-[#7C3AED]/25 border-[#7C3AED]/40 text-purple-200"
+                        : aiMood === "encouraging"
+                        ? "bg-[#06B6D4]/20 border-[#06B6D4]/40 text-[#67E8F9]"
+                        : "bg-black/60 border-white/15 text-slate-200"
+                    }`}>
+                      {reactionCue}
+                    </span>
+                  </div>
                 )}
+
                 <div className="absolute bottom-3 left-3 right-3">
                   <div className="text-sm font-semibold text-white">Arjun Kapoor · Senior Engineering Lead</div>
-                  <div className="text-xs text-[#06B6D4]">{isSpeaking ? "Speaking question..." : "Listening to your response"}</div>
+                  <div className="text-xs text-[#06B6D4]">
+                    {isSpeaking
+                      ? "Speaking to you..."
+                      : aiMood === "thinking"
+                      ? "Analyzing your response..."
+                      : aiMood === "listening"
+                      ? "Listening closely & nodding..."
+                      : aiMood === "impressed"
+                      ? "Loved that explanation!"
+                      : aiMood === "encouraging"
+                      ? "Good effort — ready for next?"
+                      : aiMood === "coaching"
+                      ? "Sharing a better way to answer"
+                      : "Listening to your response"}
+                  </div>
                 </div>
               </div>
 
