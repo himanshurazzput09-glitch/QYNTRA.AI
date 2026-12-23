@@ -229,8 +229,8 @@ export default function TutorPage() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingText]);
+    bottomRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [messages.length, streamingText]);
 
   const openConversation = async (id: string) => {
     setView("chat");
@@ -437,63 +437,49 @@ export default function TutorPage() {
       removeImage();
 
       const token = typeof window !== "undefined" ? localStorage.getItem("qyntra_access_token") : null;
-      const resp = await fetch(`${API_BASE}/api/tutor/conversations/${conv.id}/messages/stream`, {
+      const resp = await fetch(`${API_BASE}/api/tutor/conversations/${conv.id}/messages`, {
         method: "POST",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: form,
       });
 
-      if (!resp.ok || !resp.body) {
-        throw new Error(`Request failed (${resp.status}). Please try again.`);
+      if (!resp.ok) {
+        let errMsg = `Request failed (${resp.status}). Please try again.`;
+        try {
+          const errJson = await resp.json();
+          if (errJson?.message) errMsg = errJson.message;
+        } catch {}
+        throw new Error(errMsg);
       }
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let accumulated = "";
+      const data = await resp.json() as {
+        conversationTitle?: string;
+        userMessage?: TutorMessage;
+        assistantMessage?: TutorMessage;
+        dailyUsed?: number;
+        dailyLimit?: number;
+      };
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const rawEvent of events) {
-          const line = rawEvent.trim();
-          if (!line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (!payload) continue;
-          try {
-            const evt = JSON.parse(payload);
-            if (evt.type === "meta") {
-              if (evt.userMessage) {
-                setMessages((prev) => [...prev, evt.userMessage]);
-              }
-              if (evt.conversationTitle && conv) {
-                const updatedTitle = evt.conversationTitle as string;
-                setActiveConv((prev) => (prev ? { ...prev, title: updatedTitle } : prev));
-                setConversations((prev) =>
-                  prev.map((c) => (c.id === conv!.id ? { ...c, title: updatedTitle, updatedAt: new Date().toISOString() } : c))
-                );
-              }
-              if (typeof evt.dailyUsed === "number") {
-                setStatus((prev) => (prev ? { ...prev, dailyUsed: evt.dailyUsed, dailyLimit: evt.dailyLimit } : prev));
-              }
-            } else if (evt.type === "chunk" && evt.text) {
-              accumulated += evt.text;
-              setStreamingText(accumulated);
-            } else if (evt.type === "done" && evt.assistantMessage) {
-              setStreamingText("");
-              setMessages((prev) => [...prev, evt.assistantMessage]);
-            } else if (evt.type === "error") {
-              setStreamingText("");
-              showToast(evt.text || "Limit reached", "warning");
-            }
-          } catch {
-            // skip malformed SSE chunk
-          }
-        }
+      setStreamingText("");
+      if (data.conversationTitle && conv) {
+        const updatedTitle = data.conversationTitle;
+        setActiveConv((prev) => (prev ? { ...prev, title: updatedTitle } : prev));
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conv!.id ? { ...c, title: updatedTitle, updatedAt: new Date().toISOString() } : c
+          )
+        );
+      }
+      if (typeof data.dailyUsed === "number") {
+        setStatus((prev) =>
+          prev ? { ...prev, dailyUsed: data.dailyUsed!, dailyLimit: data.dailyLimit ?? prev.dailyLimit } : prev
+        );
+      }
+      const nextMsgs: TutorMessage[] = [];
+      if (data.userMessage) nextMsgs.push(data.userMessage);
+      if (data.assistantMessage) nextMsgs.push(data.assistantMessage);
+      if (nextMsgs.length > 0) {
+        setMessages((prev) => [...prev, ...nextMsgs]);
       }
     } catch (err) {
       setStreamingText("");

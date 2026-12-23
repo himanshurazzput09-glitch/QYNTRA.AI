@@ -99,7 +99,7 @@ public class TutorController : ControllerBase
 
         Response.Headers.ContentType = "text/event-stream; charset=utf-8";
         Response.Headers.CacheControl = "no-cache";
-        Response.Headers.Connection = "keep-alive";
+        Response.Headers["X-Accel-Buffering"] = "no";
 
         var req = new SendTutorMessageRequest(content ?? string.Empty, mode, language, difficulty, subject);
         await foreach (var evt in _tutor.StreamMessageAsync(CurrentUserId, id, req, bytes, image?.ContentType, image?.FileName, ct))

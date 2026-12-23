@@ -172,22 +172,23 @@ function renderTextBlock(block: string, blockKey: number) {
 }
 
 export function TutorMarkdown({ content }: { content: string }) {
+  const safeContent = typeof content === "string" ? content : String(content ?? "");
   const segments: React.ReactNode[] = [];
   const fenceRegex = /```([a-zA-Z0-9_+#.-]*)\n([\s\S]*?)```/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
 
-  while ((match = fenceRegex.exec(content)) !== null) {
+  while ((match = fenceRegex.exec(safeContent)) !== null) {
     if (match.index > lastIndex) {
-      segments.push(renderTextBlock(content.slice(lastIndex, match.index), key++));
+      segments.push(renderTextBlock(safeContent.slice(lastIndex, match.index), key++));
     }
     segments.push(<CodeBlock key={key++} language={match[1]} code={match[2].replace(/\n$/, "")} />);
     lastIndex = fenceRegex.lastIndex;
   }
 
-  if (lastIndex < content.length) {
-    segments.push(renderTextBlock(content.slice(lastIndex), key++));
+  if (lastIndex < safeContent.length) {
+    segments.push(renderTextBlock(safeContent.slice(lastIndex), key++));
   }
 
   return <div className="space-y-0.5 break-words">{segments}</div>;
