@@ -241,7 +241,7 @@ public class ConnectController : ControllerBase
         var myParticipations = await _db.ConnectParticipants
             .Include(p => p.Conversation).ThenInclude(c => c.Participants).ThenInclude(cp => cp.User).ThenInclude(u => u.Profile)
             .Where(p => p.UserId == me)
-            .AsNoTracking()
+            .AsNoTrackingWithIdentityResolution()
             .ToListAsync();
 
         var convIds = myParticipations.Select(p => p.ConversationId).ToList();
