@@ -141,6 +141,8 @@ export default function InterviewPage() {
   const silenceNudgedRef = useRef<boolean>(false);
   const faceWarnedRef = useRef<boolean>(false);
   const isListeningRef = useRef<boolean>(false);
+  const userMutedMicRef = useRef<boolean>(false);
+  const activeRef = useRef<InterviewSession | null>(null);
   const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const [voiceLabel, setVoiceLabel] = useState<string>("en-IN");
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -212,6 +214,7 @@ export default function InterviewPage() {
   }, []);
 
   useEffect(() => {
+    activeRef.current = active;
     if (!active) {
       setCallSeconds(0);
       return;
@@ -441,8 +444,19 @@ export default function InterviewPage() {
     }
   };
 
-  const speakText = (text: string) => {
-    if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const autoStartMicSoon = () => {
+    setTimeout(() => {
+      if (activeRef.current && !userMutedMicRef.current && !isListeningRef.current) {
+        void toggleListening(true);
+      }
+    }, 350);
+  };
+
+  const speakText = (text: string, autoListenAfter = false) => {
+    if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      if (autoListenAfter) autoStartMicSoon();
+      return;
+    }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     const chosenVoice = voiceRef.current;
@@ -455,8 +469,14 @@ export default function InterviewPage() {
     utter.rate = 0.96;
     utter.pitch = 1.0;
     utter.onstart = () => setIsSpeaking(true);
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
+    utter.onend = () => {
+      setIsSpeaking(false);
+      if (autoListenAfter) autoStartMicSoon();
+    };
+    utter.onerror = () => {
+      setIsSpeaking(false);
+      if (autoListenAfter) autoStartMicSoon();
+    };
     window.speechSynthesis.speak(utter);
   };
 
@@ -524,10 +544,16 @@ export default function InterviewPage() {
     }
   };
 
-  const toggleListening = async () => {
+  const toggleListening = async (isAuto = false) => {
     if (isListening || isListeningRef.current) {
-      stopMicResources();
+      if (!isAuto) {
+        userMutedMicRef.current = true;
+        stopMicResources();
+      }
       return;
+    }
+    if (!isAuto) {
+      userMutedMicRef.current = false;
     }
 
     stopSpeaking();
@@ -727,13 +753,14 @@ export default function InterviewPage() {
       lastActivityRef.current = Date.now();
       silenceNudgedRef.current = false;
       faceWarnedRef.current = false;
+      userMutedMicRef.current = false;
       setSessions((prev) => [s, ...prev]);
       if (!cameraOn && typeof navigator.mediaDevices?.getUserMedia === "function") {
         toggleCamera();
       }
       if (s.questions[0]) {
         pushLog("ai", s.questions[0].questionText);
-        speakText(s.questions[0].questionText);
+        speakText(s.questions[0].questionText, true);
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to start interview", "error");
@@ -747,9 +774,10 @@ export default function InterviewPage() {
     setAnswerText("");
     lastActivityRef.current = Date.now();
     silenceNudgedRef.current = false;
+    userMutedMicRef.current = false;
     if (active?.questions[index] && !active.questions[index].answer) {
       pushLog("ai", active.questions[index].questionText);
-      speakText(active.questions[index].questionText);
+      speakText(active.questions[index].questionText, true);
     }
   };
 
@@ -1200,7 +1228,7 @@ export default function InterviewPage() {
                   {cameraOn ? "Camera ON" : "Camera OFF"}
                 </button>
 
-                <button type="button" onClick={toggleListening} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
+                <button type="button" onClick={() => void toggleListening(false)} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border ${isListening ? "border-[#10B981] bg-[#10B981]/20 text-[#10B981]" : "border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4]"}`}>
                   {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                   {isListening ? `Mic ON (${micLevel}%) — Stop` : speechSupported ? "Speak Answer (Mic)" : "Enable Mic"}
                 </button>
