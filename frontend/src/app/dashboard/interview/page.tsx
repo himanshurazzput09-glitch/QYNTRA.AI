@@ -176,21 +176,26 @@ export default function InterviewPage() {
     };
     setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
 
-    // Preload and prefer natural Indian English (en-IN) voice for speechSynthesis
+    // Preload and LOCK one consistent natural Indian English (en-IN) voice so it never changes mid-interview
     const loadPreferredVoice = () => {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const voices = window.speechSynthesis.getVoices();
       if (!voices.length) return;
+      // If already locked to an en-IN voice, keep it consistent throughout the session
+      if (voiceRef.current && voiceRef.current.lang.toLowerCase().startsWith("en-in")) return;
       const preferred =
-        voices.find((v) => v.lang.toLowerCase() === "en-in" && /prabhat|neerja|natural|online/i.test(v.name)) ||
-        voices.find((v) => v.lang.toLowerCase() === "en-in" && /ravi|heera|rishi|veena|india/i.test(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase() === "en-in" && /prabhat|ravi|rishi|natural|online/i.test(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase() === "en-in" && /neerja|heera|veena|india/i.test(v.name)) ||
         voices.find((v) => v.lang.toLowerCase() === "en-in") ||
         voices.find((v) => v.lang.toLowerCase().startsWith("en-in") || /india/i.test(v.name)) ||
         voices.find((v) => v.lang.toLowerCase() === "en-gb") ||
         voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-      if (preferred) {
+      if (preferred && !voiceRef.current) {
         voiceRef.current = preferred;
         setVoiceLabel(preferred.lang.toLowerCase().includes("in") ? "Indian EN" : preferred.lang);
+      } else if (preferred && preferred.lang.toLowerCase().startsWith("en-in")) {
+        voiceRef.current = preferred;
+        setVoiceLabel("Indian EN");
       }
     };
     loadPreferredVoice();
@@ -229,15 +234,20 @@ export default function InterviewPage() {
       setFaceStatus("off");
       return;
     }
-    if (!cameraOn) {
+    if (!cameraOn && !streamRef.current) {
       setFaceStatus("off");
-      if (!faceWarnedRef.current) {
-        faceWarnedRef.current = true;
-        const msg = "I can't see your face right now because your camera is off. Please turn on your camera so this feels like a real video interview.";
-        pushLog("system", msg);
-        speakText(msg);
-      }
-      return;
+      const warnTimer = setTimeout(() => {
+        if (!streamRef.current && !faceWarnedRef.current) {
+          faceWarnedRef.current = true;
+          const msg = "Please turn on your camera so I can verify your presence during this video interview.";
+          pushLog("system", msg);
+          // Log without interrupting Arjun Kapoor if he is currently speaking a question
+          if (typeof window !== "undefined" && "speechSynthesis" in window && !window.speechSynthesis.speaking) {
+            speakText(msg);
+          }
+        }
+      }, 8000);
+      return () => clearTimeout(warnTimer);
     }
 
     faceWarnedRef.current = false;
@@ -300,7 +310,9 @@ export default function InterviewPage() {
           faceWarnedRef.current = true;
           const warn = "I'm having trouble seeing your face clearly. Please adjust your lighting or sit in front of the camera.";
           pushLog("system", warn);
-          speakText(warn);
+          if (typeof window !== "undefined" && "speechSynthesis" in window && !window.speechSynthesis.speaking) {
+            speakText(warn);
+          }
         }
       }
     };
@@ -631,9 +643,63 @@ export default function InterviewPage() {
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    setResumeText(text.slice(0, 4000));
-    showToast(`Loaded resume: ${file.name}`, "success");
+    const ext = file.name.toLowerCase().split(".").pop() || "";
+
+    try {
+      let extracted = "";
+
+      if (ext === "txt" || ext === "md") {
+        extracted = await file.text();
+      } else if (ext === "pdf") {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        const rawLatin = new TextDecoder("latin1").decode(bytes);
+        // Extract literal text strings inside PDF BT..ET / (...) Tj or [...] TJ operators
+        const parts: string[] = [];
+        const literalRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
+        let m: RegExpExecArray | null;
+        while ((m = literalRegex.exec(rawLatin)) !== null) {
+          parts.push(m[1].replace(/\\([nrt()\\])/g, "$1"));
+        }
+        const tjArrayRegex = /\[((?:[^\[\]]|\n)*?)\]\s*TJ/g;
+        while ((m = tjArrayRegex.exec(rawLatin)) !== null) {
+          const inner = m[1].match(/\(([^()\\]*(?:\\.[^()\\]*)*)\)/g);
+          if (inner) {
+            parts.push(inner.map((s) => s.slice(1, -1).replace(/\\([nrt()\\])/g, "$1")).join(""));
+          }
+        }
+        extracted = parts.join(" ").replace(/\s+/g, " ").trim();
+        // Fallback: readable ASCII runs if PDF used compressed/simple text objects
+        if (extracted.length < 40) {
+          const runs = rawLatin.match(/[A-Za-z0-9@._,+\-:/() ]{6,}/g) || [];
+          const filtered = runs.filter((r) => !/obj|endobj|stream|endstream|FlateDecode|FontDescriptor|MediaBox|xref|trailer/i.test(r));
+          extracted = filtered.join(" ").replace(/\s+/g, " ").trim();
+        }
+      } else if (ext === "docx") {
+        const buffer = await file.arrayBuffer();
+        const raw = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(buffer));
+        const xmlTexts = raw.match(/<w:t[^>]*>([^<]+)<\/w:t>/g) || [];
+        extracted = xmlTexts.map((t) => t.replace(/<[^>]+>/g, "")).join(" ").replace(/\s+/g, " ").trim();
+      } else {
+        showToast("Unsupported format. Please upload PDF, DOCX, TXT, or MD resume.", "error");
+        e.target.value = "";
+        return;
+      }
+
+      if (extracted.length < 25) {
+        showToast(
+          `Uploaded "${file.name}", but this ${ext.toUpperCase()} looks compressed/scanned. Please copy & paste your resume text into the box below.`,
+          "warning"
+        );
+      } else {
+        setResumeText(extracted.slice(0, 4000));
+        showToast(`Loaded resume: ${file.name} (${Math.min(extracted.length, 4000)} chars)`, "success");
+      }
+    } catch {
+      showToast("Could not read this file. Please paste your resume text into the box below.", "error");
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const startInterview = async () => {
@@ -960,7 +1026,7 @@ export default function InterviewPage() {
                       </button>
                       <label className="cursor-pointer inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-color)]">
                         <Upload className="w-3 h-3" /> Upload
-                        <input type="file" accept=".txt,.md" onChange={handleResumeUpload} className="hidden" />
+                        <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" onChange={handleResumeUpload} className="hidden" />
                       </label>
                     </div>
                   </div>

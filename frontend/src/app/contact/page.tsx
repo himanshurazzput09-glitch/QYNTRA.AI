@@ -33,6 +33,9 @@ export default function ContactPage() {
               </a>{" "}
               or send us a note below.
             </p>
+            <p className="text-xs text-[var(--text-secondary)] mt-2">
+              Office: 1/11, Surya Vihar, Dundahera Village, Sector 21, Gurugram, Haryana 122016
+            </p>
           </div>
           <form onSubmit={onSubmit} className="space-y-4">
             <div>
