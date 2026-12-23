@@ -71,13 +71,12 @@ const ToastContext = createContext<{ showToast: (message: string, type?: ToastTy
 export function Providers({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme] = useState<"dark" | "light">("light");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
-    const savedTheme = (localStorage.getItem("qyntra_theme") as "dark" | "light") || "dark";
-    setTheme(savedTheme);
-    document.documentElement.classList.toggle("dark", savedTheme === "dark");
+    document.documentElement.classList.remove("dark");
+    try { localStorage.removeItem("qyntra_theme"); } catch {}
 
     const savedUser = localStorage.getItem("qyntra_user");
     const token = localStorage.getItem("qyntra_access_token");
@@ -103,10 +102,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    localStorage.setItem("qyntra_theme", next);
-    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.classList.remove("dark");
   };
 
   const showToast = (message: string, type: ToastType = "info") => {

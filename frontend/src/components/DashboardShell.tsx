@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useAuth, useTheme } from "@/context/Providers";
+import { useAuth } from "@/context/Providers";
 import { ConfirmDialog, LoadingSkeleton } from "@/components/UIHelpers";
 import { QyntraLogo } from "@/components/QyntraLogo";
 import {
@@ -26,8 +26,6 @@ import {
   LogOut,
   Menu,
   X,
-  Sun,
-  Moon,
   Sparkles,
 } from "lucide-react";
 
@@ -51,7 +49,6 @@ const studentNav = [
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -176,13 +173,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Sparkles className="w-3.5 h-3.5" />
               AI Interview
             </Link>
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="p-2 rounded-xl border border-[var(--border-color)] hover:bg-[var(--bg-elevated)]"
-            >
-              {theme === "dark" ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[#7C3AED]" />}
-            </button>
             <Link href="/dashboard/notifications" className="p-2 rounded-xl border border-[var(--border-color)] hover:bg-[var(--bg-elevated)]">
               <Bell className="w-4 h-4" />
             </Link>

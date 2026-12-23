@@ -3,9 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth, useTheme } from "@/context/Providers";
+import { useAuth } from "@/context/Providers";
 import { QyntraLogo } from "@/components/QyntraLogo";
-import { Menu, X, Sun, Moon, LayoutDashboard, ArrowRight, LogOut, Sparkles } from "lucide-react";
+import { Menu, X, LayoutDashboard, ArrowRight, LogOut, Sparkles } from "lucide-react";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -19,7 +19,6 @@ const navLinks = [
 export function Navbar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
   return (
@@ -55,14 +54,6 @@ export function Navbar() {
 
         {/* Right Actions */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="p-2 rounded-xl border border-[var(--border-color)] hover:border-[#06B6D4]/40 hover:bg-[var(--bg-elevated)] transition-colors"
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[#7C3AED]" />}
-          </button>
-
           {user ? (
             <div className="flex items-center gap-2">
               <Link
@@ -102,9 +93,6 @@ export function Navbar() {
 
         {/* Mobile Controls */}
         <div className="flex lg:hidden items-center gap-2">
-          <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 rounded-xl border border-[var(--border-color)]">
-            {theme === "dark" ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[#7C3AED]" />}
-          </button>
           <button onClick={() => setOpen(!open)} aria-label="Toggle menu" className="p-2 rounded-xl border border-[var(--border-color)]">
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>

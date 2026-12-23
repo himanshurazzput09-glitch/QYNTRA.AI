@@ -2,11 +2,10 @@
 
 import React, { useState } from "react";
 import { DashboardShell } from "@/components/DashboardShell";
-import { useTheme, useToast } from "@/context/Providers";
+import { useToast } from "@/context/Providers";
 import { apiFetch } from "@/lib/api";
 
 export default function SettingsPage() {
-  const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -34,19 +33,6 @@ export default function SettingsPage() {
     <DashboardShell>
       <div className="max-w-xl space-y-6">
         <h1 className="text-2xl font-bold">Account Settings</h1>
-
-        <div className="surface-card rounded-2xl p-6 flex items-center justify-between">
-          <div>
-            <h2 className="font-semibold text-sm">Appearance Theme</h2>
-            <p className="text-xs text-[var(--text-secondary)]">Switch between Dark Mode and Light Mode.</p>
-          </div>
-          <button
-            onClick={toggleTheme}
-            className="px-4 py-2 rounded-xl border border-[var(--border-color)] text-sm font-medium hover:bg-[var(--bg-elevated)]"
-          >
-            Current: {theme === "dark" ? "Dark" : "Light"}
-          </button>
-        </div>
 
         <form onSubmit={handlePasswordChange} className="surface-card rounded-2xl p-6 space-y-4">
           <h2 className="font-semibold text-base">Change Password</h2>
