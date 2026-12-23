@@ -186,21 +186,33 @@ export default function InterviewPage() {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const voices = window.speechSynthesis.getVoices();
       if (!voices.length) return;
-      // If already locked to an en-IN voice, keep it consistent throughout the session
-      if (voiceRef.current && voiceRef.current.lang.toLowerCase().startsWith("en-in")) return;
+      const isFemaleVoice = (name: string) =>
+        /neerja|heera|veena|swara|aria|jenny|zira|samantha|susan|hazel|sonia|libby|natasha|female|karen|moira|tessa|victoria|fiona|serena|aditi|kavya|ananya|isha|linda|catherine/i.test(name);
+      const isMaleIndian = (v: SpeechSynthesisVoice) =>
+        v.lang.toLowerCase().startsWith("en-in") &&
+        /prabhat|ravi|rishi|madhur|arjun|dev|kabir|hemant|male/i.test(v.name) &&
+        !isFemaleVoice(v.name);
+      const isMaleEnglish = (v: SpeechSynthesisVoice) =>
+        v.lang.toLowerCase().startsWith("en") &&
+        /male|prabhat|ravi|rishi|madhur|david|mark|guy|andrew|brian|eric|daniel|george|oliver|ryan|alex|fred|aaron|thomas|james|william|chris|matthew|richard/i.test(v.name) &&
+        !isFemaleVoice(v.name);
+
+      // Lock strictly to a natural MALE voice (Indian English male first!)
+      if (voiceRef.current && isMaleIndian(voiceRef.current)) return;
+
       const preferred =
-        voices.find((v) => v.lang.toLowerCase() === "en-in" && /prabhat|ravi|rishi|natural|online/i.test(v.name)) ||
-        voices.find((v) => v.lang.toLowerCase() === "en-in" && /neerja|heera|veena|india/i.test(v.name)) ||
-        voices.find((v) => v.lang.toLowerCase() === "en-in") ||
-        voices.find((v) => v.lang.toLowerCase().startsWith("en-in") || /india/i.test(v.name)) ||
-        voices.find((v) => v.lang.toLowerCase() === "en-gb") ||
+        voices.find(isMaleIndian) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-in") && !isFemaleVoice(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-gb") && isMaleEnglish(v)) ||
+        voices.find(isMaleEnglish) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en") && !isFemaleVoice(v.name)) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-in")) ||
         voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-      if (preferred && !voiceRef.current) {
+
+      if (preferred) {
         voiceRef.current = preferred;
-        setVoiceLabel(preferred.lang.toLowerCase().includes("in") ? "Indian EN" : preferred.lang);
-      } else if (preferred && preferred.lang.toLowerCase().startsWith("en-in")) {
-        voiceRef.current = preferred;
-        setVoiceLabel("Indian EN");
+        const isIn = preferred.lang.toLowerCase().includes("in");
+        setVoiceLabel(isIn ? "Indian Male" : "Male EN");
       }
     };
     loadPreferredVoice();
@@ -504,8 +516,8 @@ export default function InterviewPage() {
     } else {
       utter.lang = "en-IN";
     }
-    utter.rate = 0.96;
-    utter.pitch = 1.0;
+    utter.rate = 0.95;
+    utter.pitch = 0.9;
     utter.onstart = () => setIsSpeaking(true);
     utter.onend = () => {
       setIsSpeaking(false);
