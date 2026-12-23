@@ -14,12 +14,12 @@
 }
 
 .dark {
-  --bg-primary: #09090b;
-  --bg-secondary: #111115;
-  --bg-elevated: #191921;
-  --border-color: rgba(255, 255, 255, 0.09);
-  --text-primary: #fafafa;
-  --text-secondary: #a1a1aa;
+  --bg-primary: #000000;
+  --bg-secondary: #070709;
+  --bg-elevated: #111116;
+  --border-color: rgba(255, 255, 255, 0.08);
+  --text-primary: #f5f5f7;
+  --text-secondary: #8e8e98;
   color-scheme: dark;
 }
 
@@ -37,8 +37,8 @@ body {
 }
 
 .dark body {
-  background-image: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(124, 58, 237, 0.10), transparent 60%);
-  background-attachment: fixed;
+  background-color: #000000;
+  background-image: none;
 }
 
 input::placeholder,
@@ -50,8 +50,8 @@ textarea::placeholder {
 /* Native dark select dropdowns & inputs */
 .dark select,
 .dark option {
-  background-color: #14141a;
-  color: #fafafa;
+  background-color: #0a0a0e;
+  color: #f5f5f7;
 }
 
 .surface-card {
@@ -61,15 +61,15 @@ textarea::placeholder {
 }
 
 .dark .surface-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0) 100%), #111115;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background-color: #070709;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .glass-panel {
-  background: rgba(9, 9, 11, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -94,9 +94,9 @@ html:not(.dark) .glass-panel {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.22);
 }
