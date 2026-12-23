@@ -27,7 +27,7 @@ public class CertificatePdfService : ICertificatePdfService
 
     public byte[] GenerateVerificationQrPng(string verificationCode)
     {
-        var baseUrl = (Environment.GetEnvironmentVariable("APP_PUBLIC_URL") ?? "http://localhost:3000").TrimEnd('/');
+        var baseUrl = (Environment.GetEnvironmentVariable("APP_PUBLIC_URL") ?? "https://qyntra-ai-cyan.vercel.app").TrimEnd('/');
         var url = $"{baseUrl}/verify-certificate?code={Uri.EscapeDataString(verificationCode)}";
         using var qrGen = new QRCodeGenerator();
         using var data = qrGen.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
@@ -53,115 +53,115 @@ public class CertificatePdfService : ICertificatePdfService
             container.Page(page =>
             {
                 page.Size(PageSizes.A4.Landscape());
-                page.Margin(24);
+                page.Margin(18);
                 page.PageColor("#FAFBFD");
                 page.DefaultTextStyle(x => x.FontColor("#0F172A").FontFamily("Lato"));
 
-                page.Content().Border(3).BorderColor("#D4AF37").Padding(8).Border(1).BorderColor("#0B1B3B").Padding(24).Column(col =>
+                page.Content().Border(3).BorderColor("#D4AF37").Padding(6).Border(1).BorderColor("#0B1B3B").PaddingVertical(16).PaddingHorizontal(22).Column(col =>
                 {
-                    col.Spacing(10);
+                    col.Spacing(6);
 
                     // Top Header: Brand Badge & Certificate ID
                     col.Item().Row(row =>
                     {
-                        row.AutoItem().Border(1).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(10).PaddingHorizontal(16).Column(b =>
+                        row.AutoItem().Border(1).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(7).PaddingHorizontal(14).Column(b =>
                         {
                             b.Item().Row(brand =>
                             {
-                                brand.AutoItem().Text("QYNTRA").FontSize(17).Bold().FontColor("#FFFFFF");
-                                brand.ConstantItem(6);
-                                brand.AutoItem().Background("#7C3AED").PaddingVertical(2).PaddingHorizontal(7).Text("AI").FontSize(11).Bold().FontColor("#FFFFFF");
+                                brand.AutoItem().Text("QYNTRA").FontSize(15).Bold().FontColor("#FFFFFF");
+                                brand.ConstantItem(5);
+                                brand.AutoItem().Background("#7C3AED").PaddingVertical(2).PaddingHorizontal(6).Text("AI").FontSize(10).Bold().FontColor("#FFFFFF");
                             });
-                            b.Item().PaddingTop(2).Text("LEARN  •  ASSESS  •  GROW").FontSize(8).FontColor("#CBD5E1");
+                            b.Item().PaddingTop(1).Text("LEARN  •  ASSESS  •  GROW").FontSize(7).FontColor("#CBD5E1");
                         });
 
                         row.RelativeItem();
 
-                        row.AutoItem().Border(1.5f).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(10).PaddingHorizontal(16).Column(idCol =>
+                        row.AutoItem().Border(1.5f).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(7).PaddingHorizontal(14).Column(idCol =>
                         {
-                            idCol.Item().AlignRight().Text("CERTIFICATE ID").FontSize(8).FontColor("#D4AF37").Bold();
-                            idCol.Item().AlignRight().Text(certificate.CertificateNumber).FontSize(11).Bold().FontColor("#FFFFFF");
+                            idCol.Item().AlignRight().Text("CERTIFICATE ID").FontSize(7.5f).FontColor("#D4AF37").Bold();
+                            idCol.Item().AlignRight().Text(certificate.CertificateNumber).FontSize(10).Bold().FontColor("#FFFFFF");
                         });
                     });
 
                     // Title & Gold Ribbon
-                    col.Item().PaddingTop(10).AlignCenter().Text("Certificate")
-                        .FontSize(34).Bold().FontColor("#0B1B3B");
+                    col.Item().PaddingTop(6).AlignCenter().Text("Certificate")
+                        .FontSize(30).Bold().FontColor("#0B1B3B");
 
-                    col.Item().AlignCenter().Background("#D4AF37").PaddingVertical(4).PaddingHorizontal(28)
-                        .Text(isInternship ? "I N T E R N S H I P   C E R T I F I C A T E" : "O F   C O M P L E T I O N")
-                        .FontSize(11).Bold().FontColor("#0B1B3B");
+                    col.Item().AlignCenter().Background("#D4AF37").PaddingVertical(3).PaddingHorizontal(24)
+                        .Text("O F   C O M P L E T I O N")
+                        .FontSize(10).Bold().FontColor("#0B1B3B");
 
-                    col.Item().PaddingTop(6).AlignCenter().Text("This is to certify that")
-                        .FontSize(12).FontColor("#475569");
-
-                    col.Item().AlignCenter().Text(certificate.StudentName)
-                        .FontSize(30).Bold().Italic().FontColor("#1E3A8A");
-
-                    col.Item().AlignCenter().Width(320).LineHorizontal(1.5f).LineColor("#D4AF37");
-
-                    col.Item().PaddingTop(4).AlignCenter().Text("has successfully completed the")
-                        .FontSize(12).FontColor("#475569");
-
-                    col.Item().AlignCenter().Text(certificate.Title)
-                        .FontSize(19).Bold().FontColor("#0B1B3B");
-
-                    col.Item().AlignCenter().Text($"with an outstanding score of {certificate.Score:F1}% and demonstrated excellent knowledge and skills.")
+                    col.Item().PaddingTop(4).AlignCenter().Text("This is to certify that")
                         .FontSize(11).FontColor("#475569");
 
+                    col.Item().AlignCenter().Text(certificate.StudentName)
+                        .FontSize(26).Bold().Italic().FontColor("#1E3A8A");
+
+                    col.Item().AlignCenter().Width(280).LineHorizontal(1.5f).LineColor("#D4AF37");
+
+                    col.Item().PaddingTop(2).AlignCenter().Text("has successfully completed the")
+                        .FontSize(11).FontColor("#475569");
+
+                    col.Item().AlignCenter().Text(certificate.Title)
+                        .FontSize(17).Bold().FontColor("#0B1B3B");
+
+                    col.Item().AlignCenter().Text($"with an outstanding score of {certificate.Score:F1}% and demonstrated excellent knowledge and skills.")
+                        .FontSize(10).FontColor("#475569");
+
                     // 3-Column Structured Record Box
-                    col.Item().PaddingTop(12).Border(1).BorderColor("#CBD5E1").Background("#FFFFFF").Padding(12).Row(row =>
+                    col.Item().PaddingTop(8).Border(1).BorderColor("#CBD5E1").Background("#FFFFFF").PaddingVertical(9).PaddingHorizontal(12).Row(row =>
                     {
                         row.RelativeItem().AlignCenter().Column(c =>
                         {
-                            c.Item().AlignCenter().Text("SCORE ACHIEVED").FontSize(8.5f).FontColor("#64748B").Bold();
-                            c.Item().AlignCenter().PaddingTop(2).Text($"{certificate.Score:F1}%").FontSize(16).Bold().FontColor("#7C3AED");
+                            c.Item().AlignCenter().Text("SCORE ACHIEVED").FontSize(8).FontColor("#64748B").Bold();
+                            c.Item().AlignCenter().PaddingTop(2).Text($"{certificate.Score:F1}%").FontSize(15).Bold().FontColor("#7C3AED");
                         });
 
                         row.RelativeItem().AlignCenter().Column(c =>
                         {
-                            c.Item().AlignCenter().Text("COMPLETION DATE").FontSize(8.5f).FontColor("#64748B").Bold();
-                            c.Item().AlignCenter().PaddingTop(2).Text(certificate.IssuedAt.ToString("dd MMM yyyy")).FontSize(13).Bold().FontColor("#0B1B3B");
+                            c.Item().AlignCenter().Text("COMPLETION DATE").FontSize(8).FontColor("#64748B").Bold();
+                            c.Item().AlignCenter().PaddingTop(2).Text(certificate.IssuedAt.ToString("dd MMM yyyy")).FontSize(12).Bold().FontColor("#0B1B3B");
                         });
 
                         row.RelativeItem().AlignCenter().Column(c =>
                         {
-                            c.Item().AlignCenter().Text("PERFORMANCE LEVEL").FontSize(8.5f).FontColor("#64748B").Bold();
-                            c.Item().AlignCenter().PaddingTop(2).Background("#7C3AED").PaddingVertical(3).PaddingHorizontal(14)
-                                .Text(perfLabel).FontSize(10.5f).Bold().FontColor("#FFFFFF");
+                            c.Item().AlignCenter().Text("PERFORMANCE LEVEL").FontSize(8).FontColor("#64748B").Bold();
+                            c.Item().AlignCenter().PaddingTop(2).Background("#7C3AED").PaddingVertical(3).PaddingHorizontal(12)
+                                .Text(perfLabel).FontSize(10).Bold().FontColor("#FFFFFF");
                         });
                     });
 
-                    // Footer: Verification + QR, Gold Seal & Signature
-                    col.Item().PaddingTop(14).BorderTop(1).BorderColor("#CBD5E1").PaddingTop(10).Row(row =>
+                    // Footer: Verification + QR, Gold Seal & Signature (stays on Page 1!)
+                    col.Item().PaddingTop(10).BorderTop(1).BorderColor("#CBD5E1").PaddingTop(8).Row(row =>
                     {
-                        row.RelativeItem().Border(1).BorderColor("#CBD5E1").Background("#F1F5F9").PaddingVertical(7).PaddingHorizontal(10).Row(v =>
+                        row.RelativeItem().Border(1).BorderColor("#CBD5E1").Background("#F1F5F9").PaddingVertical(6).PaddingHorizontal(9).Row(v =>
                         {
-                            v.ConstantItem(52).Height(52).Background("#FFFFFF").Padding(2).Image(qrBytes).FitArea();
-                            v.ConstantItem(10);
+                            v.ConstantItem(46).Height(46).Background("#FFFFFF").Padding(2).Image(qrBytes).FitArea();
+                            v.ConstantItem(8);
                             v.RelativeItem().AlignMiddle().Column(c =>
                             {
-                                c.Item().Text("SCAN TO VERIFY").FontSize(7.5f).Bold().FontColor("#64748B");
-                                c.Item().Text(certificate.VerificationCode).FontSize(9.5f).Bold().FontColor("#0B1B3B");
-                                c.Item().Text("qyntra.ai/verify-certificate").FontSize(7.5f).FontColor("#0284C7");
+                                c.Item().Text("SCAN TO VERIFY").FontSize(7).Bold().FontColor("#64748B");
+                                c.Item().Text(certificate.VerificationCode).FontSize(9).Bold().FontColor("#0B1B3B");
+                                c.Item().Text("qyntra-ai-cyan.vercel.app/verify-certificate").FontSize(6.5f).FontColor("#0284C7");
                             });
                         });
 
-                        row.RelativeItem().AlignCenter().AlignMiddle().Border(2).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(10).PaddingHorizontal(18).Column(m =>
+                        row.RelativeItem().AlignCenter().AlignMiddle().Border(2).BorderColor("#D4AF37").Background("#0B1B3B").PaddingVertical(7).PaddingHorizontal(16).Column(m =>
                         {
-                            m.Item().AlignCenter().Text("VERIFIED").FontSize(10).Bold().FontColor("#D4AF37");
-                            m.Item().AlignCenter().Text("QYNTRA AI").FontSize(8).Bold().FontColor("#FFFFFF");
+                            m.Item().AlignCenter().Text("VERIFIED").FontSize(9.5f).Bold().FontColor("#D4AF37");
+                            m.Item().AlignCenter().Text("QYNTRA AI").FontSize(7.5f).Bold().FontColor("#FFFFFF");
                         });
 
-                        row.RelativeItem().AlignRight().Column(c =>
+                        row.RelativeItem().AlignRight().AlignMiddle().Column(c =>
                         {
                             if (sigBytes != null)
-                                c.Item().AlignRight().Height(30).Image(sigBytes).FitArea();
+                                c.Item().AlignRight().Height(26).Image(sigBytes).FitArea();
                             else
-                                c.Item().AlignRight().Text("Himanshu Kumar Singh").FontSize(17).Italic().Bold().FontColor("#0B1B3B");
-                            c.Item().AlignRight().Width(180).LineHorizontal(1.2f).LineColor("#0B1B3B");
-                            c.Item().AlignRight().PaddingTop(2).Text("Himanshu Kumar Singh").FontSize(9).Bold().FontColor("#0B1B3B");
-                            c.Item().AlignRight().Text("CEO and Founder, QYNTRA AI").FontSize(8).FontColor("#64748B");
+                                c.Item().AlignRight().Text("Himanshu Kumar Singh").FontSize(15).Italic().Bold().FontColor("#0B1B3B");
+                            c.Item().AlignRight().Width(170).LineHorizontal(1.2f).LineColor("#0B1B3B");
+                            c.Item().AlignRight().PaddingTop(2).Text("Himanshu Kumar Singh").FontSize(8.5f).Bold().FontColor("#0B1B3B");
+                            c.Item().AlignRight().Text("CEO and Founder, QYNTRA AI").FontSize(7.5f).FontColor("#64748B");
                         });
                     });
                 });
@@ -187,13 +187,13 @@ public class CertificatePdfService : ICertificatePdfService
             container.Page(page =>
             {
                 page.Size(PageSizes.A4.Landscape());
-                page.Margin(24);
+                page.Margin(18);
                 page.PageColor("#F8FAFC");
                 page.DefaultTextStyle(x => x.FontColor("#0F172A").FontFamily("Lato"));
 
-                page.Content().Border(3).BorderColor("#D4AF37").Padding(7).Border(1.2f).BorderColor("#0B1B3B").Padding(22).Column(col =>
+                page.Content().Border(3).BorderColor("#D4AF37").Padding(6).Border(1.2f).BorderColor("#0B1B3B").PaddingVertical(16).PaddingHorizontal(22).Column(col =>
                 {
-                    col.Spacing(9);
+                    col.Spacing(6);
 
                     // Sleek Split Header: Compact Brand Badge + Compact ID Pill
                     col.Item().Row(row =>
